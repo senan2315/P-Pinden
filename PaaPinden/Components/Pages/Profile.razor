@@ -1,7 +1,9 @@
 ﻿@page "/profile"
+@page "/profile/{UserId}"
 @rendermode InteractiveServer
 
 @inject IProfileRepository ProfileRepository 
+@inject IFollowRepository FollowRepository
 @inject UserManager<ApplicationUser> UserManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
@@ -17,18 +19,27 @@
 
         <div class="profile-info">
             <div>
-                <strong>21</strong>
+                <strong>@followerCount</strong>
                 <p>Følgere</p>
             </div>
 
             <div>
-                <strong>20</strong>
+                <strong>@followingCount</strong>
                 <p>Følger</p>
             </div>
 
-            <button type="button" class="profile-button" @onclick="OpenEditProfile">
-                Rediger profil
-            </button>
+            @if (isOwnProfile)
+            {
+                <button type="button" class="profile-button" @onclick="OpenEditProfile">
+                    Rediger profil
+                </button>
+            }
+            else if (profile != null)
+            {
+                <button type="button" class="profile-button" @onclick="ToggleFollow">
+                    @(isFollowing ? "Følg ikke længere" : "Følg")
+                </button>
+            }
         </div>
 
     </div>
@@ -76,7 +87,15 @@
 </div>
 
 @code {
+    [Parameter]
+    public string? UserId { get; set; }
+
     private ApplicationUser? profile;
+    private string? currentUserId;
+    private bool isOwnProfile;
+    private bool isFollowing;
+    private int followerCount;
+    private int followingCount;
     private string bioText = "";
     private bool isEditingProfile = false;
     private IBrowserFile? selectedImage;
@@ -109,17 +128,40 @@
         isEditingProfile = false;
     }
 
-
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        var authState = await AuthenticationStateProvider
-            .GetAuthenticationStateAsync();
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var currentUser = await UserManager.GetUserAsync(authState.User);
+        currentUserId = currentUser?.Id;
 
-        var user = await UserManager.GetUserAsync(authState.User);
+        var idToShow = UserId ?? currentUserId;
+        if (idToShow is null) return;
 
-        if (user != null)
-        {
-            profile = await ProfileRepository.GetProfileByIdAsync(user.Id);
-        }
+        profile = await ProfileRepository.GetProfileByIdAsync(idToShow);
+        isOwnProfile = idToShow == currentUserId;
+
+        await LoadFollowDataAsync(idToShow);
     }
+
+    private async Task LoadFollowDataAsync(string profileUserId)
+    {
+        followerCount = await FollowRepository.CountFollowersAsync(profileUserId);
+        followingCount = await FollowRepository.CountFollowingAsync(profileUserId);
+
+        isFollowing = currentUserId is not null && !isOwnProfile
+            && await FollowRepository.IsFollowingAsync(currentUserId, profileUserId);
+    }
+
+    private async Task ToggleFollow()
+    {
+        if (currentUserId is null || profile is null) return;
+
+        if (isFollowing)
+            await FollowRepository.UnfollowAsync(currentUserId, profile.Id);
+        else
+            await FollowRepository.FollowAsync(currentUserId, profile.Id);
+
+        await LoadFollowDataAsync(profile.Id);
+    }
+
 }
