@@ -20,6 +20,7 @@ namespace PaaPinden
             builder.Services.AddScoped<IdentityRedirectManager>();
             builder.Services.AddScoped<IRecipeRepository, RecipeRepository>();
             builder.Services.AddScoped<IProfileRepository, ProfileRepository>();
+            builder.Services.AddScoped<IFollowRepository, FollowRepository>();
 
             builder.Services.AddAuthentication(options =>
                 {

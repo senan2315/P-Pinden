@@ -7,13 +7,30 @@
 
     <main>
 
-        <NavLink href="profile">
-            <div class="top-row px-4">
-                <div class="profile-picture">
-                    Profilbillede
-                </div>
-            </div>
-        </NavLink>
+        <div class="top-row px-4">
+            <AuthorizeView>
+                <Authorized>
+                    <span class="top-row-name">@context.User.Identity?.Name</span>
+
+                    <NavLink href="profile">
+                        <div class="profile-picture">
+                            Profilbillede
+                        </div>
+                    </NavLink>
+
+                    <form action="Account/Logout" method="post">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnUrl" value="" />
+                        <button type="submit" class="btn btn-link">Log ud</button>
+                    </form>
+                </Authorized>
+
+                <NotAuthorized>
+                    <NavLink href="Account/Register">Registrer</NavLink>
+                    <NavLink href="Account/Login">Log ind</NavLink>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
 
         <article class="content px-4">
             @Body
