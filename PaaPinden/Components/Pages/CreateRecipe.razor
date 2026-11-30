@@ -14,7 +14,7 @@
                 <div class="alert alert-danger">@ErrorMessage</div>
             }
 
-            <EditForm Model="@Model" OnValidSubmit="HandleValidSubmit">
+            <EditForm Model="@Model" method="post" FormName="create-recipe" OnValidSubmit="HandleValidSubmit">
                 <DataAnnotationsValidator />
                 <ValidationSummary />
 
@@ -31,9 +31,9 @@
                 <div class="mb-3">
                     <label for="recipe-difficulty" class="form-label">Sværhedsgrad</label>
                     <InputSelect id="recipe-difficulty" class="form-select" @bind-Value="Model.Difficulty">
-                        <option value="@Recipe.DifficultyLevel.Begynder">Begynder</option>
-                        <option value="@Recipe.DifficultyLevel.Øvet">Øvet</option>
-                        <option value="@Recipe.DifficultyLevel.Svært">Svært</option>
+                        <option value="@RecipeModel.DifficultyLevel.Begynder">Begynder</option>
+                        <option value="@RecipeModel.DifficultyLevel.Øvet">Øvet</option>
+                        <option value="@RecipeModel.DifficultyLevel.Svært">Svært</option>
                     </InputSelect>
                 </div>
 
@@ -53,8 +53,15 @@
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
-    private CreateRecipeInput Model { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "create-recipe")]
+    private CreateRecipeInput Model { get; set; } = default!;
+
     private string? ErrorMessage;
+
+    protected override void OnInitialized()
+    {
+        Model ??= new();
+    }
 
     private async Task HandleValidSubmit()
     {
@@ -67,7 +74,7 @@
             return;
         }
 
-        var recipe = new Recipe
+        var recipe = new RecipeModel
         {
             Title = Model.Title.Trim(),
             Author = Model.Author.Trim(),
@@ -93,6 +100,6 @@
         [System.ComponentModel.DataAnnotations.Required]
         public string Content { get; set; } = string.Empty;
 
-        public Recipe.DifficultyLevel Difficulty { get; set; } = Recipe.DifficultyLevel.Begynder;
+        public RecipeModel.DifficultyLevel Difficulty { get; set; } = RecipeModel.DifficultyLevel.Begynder;
     }
 }
