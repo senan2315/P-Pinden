@@ -1,0 +1,28 @@
+﻿@page "/users"
+@rendermode InteractiveServer
+@inject IProfileRepository ProfileRepository
+
+<h3>Find brugere</h3>
+
+<input class="form-control mb-3" placeholder="Søg efter bruger..." @bind="search" @bind:event="oninput" />
+
+<ul class="list-group">
+    @foreach (var u in Filtered)
+    {
+        <li class="list-group-item">
+            <a href="profile/@u.Id">@u.UserName</a>
+        </li>
+    }
+</ul>
+
+@code {
+    private List<ApplicationUser> users = new();
+    private string search = "";
+
+    private IEnumerable<ApplicationUser> Filtered =>
+        users.Where(u => string.IsNullOrWhiteSpace(search)
+            || (u.UserName ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+        => users = await ProfileRepository.GetAllProfilesAsync();
+}
