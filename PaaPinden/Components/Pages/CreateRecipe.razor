@@ -1,42 +1,98 @@
-﻿<div class="card mt-3">
-    <div class="card-body">
-        <h4 class="card-title">Opret opskrift</h4>
+﻿@page "/recipe/create"
+@inject IRecipeRepository RecipeRepository
+@inject NavigationManager NavigationManager
 
-        <form method="get" action="@SubmitUrl">
-            <div class="mb-3">
-                <label for="recipe-title" class="form-label">Titel</label>
-                <input id="recipe-title" name="title" class="form-control" required />
-            </div>
+<PageTitle>Opret opskrift | På Pinden</PageTitle>
 
-            <div class="mb-3">
-                <label for="recipe-author" class="form-label">Forfatter</label>
-                <input id="recipe-author" name="author" class="form-control" required />
-            </div>
+<div class="container mt-4">
+    <h2 class="fw-bold mb-3">Opret opskrift</h2>
 
-            <div class="mb-3">
-                <label for="recipe-difficulty" class="form-label">Sværhedsgrad</label>
-                <select id="recipe-difficulty" name="difficulty" class="form-select">
-                    <option value="Nem">Nem</option>
-                    <option value="Mellem">Mellem</option>
-                    <option value="Svær">Svær</option>
-                </select>
-            </div>
+    <div class="card">
+        <div class="card-body">
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <div class="alert alert-danger">@ErrorMessage</div>
+            }
 
-            <div class="mb-3">
-                <label for="recipe-content" class="form-label">Beskrivelse</label>
-                <textarea id="recipe-content" name="content" class="form-control" rows="5" required></textarea>
-            </div>
+            <EditForm Model="@Model" OnValidSubmit="HandleValidSubmit">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
 
-            <button type="submit" class="btn btn-primary">Gem opskrift</button>
-            <a class="btn btn-outline-secondary ms-2" href="@CancelUrl">Annuller</a>
-        </form>
+                <div class="mb-3">
+                    <label for="recipe-title" class="form-label">Titel</label>
+                    <InputText id="recipe-title" class="form-control" @bind-Value="Model.Title" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="recipe-author" class="form-label">Forfatter</label>
+                    <InputText id="recipe-author" class="form-control" @bind-Value="Model.Author" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="recipe-difficulty" class="form-label">Sværhedsgrad</label>
+                    <InputSelect id="recipe-difficulty" class="form-select" @bind-Value="Model.Difficulty">
+                        <option value="@Recipe.DifficultyLevel.Begynder">Begynder</option>
+                        <option value="@Recipe.DifficultyLevel.Øvet">Øvet</option>
+                        <option value="@Recipe.DifficultyLevel.Svært">Svært</option>
+                    </InputSelect>
+                </div>
+
+                <div class="mb-3">
+                    <label for="recipe-content" class="form-label">Beskrivelse</label>
+                    <InputTextArea id="recipe-content" class="form-control" rows="5" @bind-Value="Model.Content" />
+                </div>
+
+                <button type="submit" class="btn btn-primary">Gem opskrift</button>
+                <a href="/recipe" class="btn btn-outline-secondary ms-2">Annuller</a>
+            </EditForm>
+        </div>
     </div>
 </div>
 
 @code {
-    [Parameter]
-    public string SubmitUrl { get; set; } = "/recipe";
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
-    [Parameter]
-    public string CancelUrl { get; set; } = "/recipe";
+    private CreateRecipeInput Model { get; set; } = new();
+    private string? ErrorMessage;
+
+    private async Task HandleValidSubmit()
+    {
+        var authState = AuthenticationStateTask is null ? null : await AuthenticationStateTask;
+        var userId = authState?.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            ErrorMessage = "Du skal være logget ind for at oprette en opskrift.";
+            return;
+        }
+
+        var recipe = new Recipe
+        {
+            Title = Model.Title.Trim(),
+            Author = Model.Author.Trim(),
+            Content = Model.Content.Trim(),
+            Difficulty = Model.Difficulty,
+            CreatedAt = DateTime.UtcNow,
+            ApplicationUserID = userId
+        };
+
+        await RecipeRepository.AddRecipeAsync(recipe);
+
+        NavigationManager.NavigateTo("/recipe", forceLoad: true);
+    }
+
+    private sealed class CreateRecipeInput
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Title { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Author { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Content { get; set; } = string.Empty;
+
+        public Recipe.DifficultyLevel Difficulty { get; set; } = Recipe.DifficultyLevel.Begynder;
+    }
 }
