@@ -9,60 +9,118 @@
 
         @if (!string.IsNullOrWhiteSpace(SuccessMessage))
         {
-            <div class="alert alert-success" role="status">@SuccessMessage</div>
+            <div class="alert alert-success">@SuccessMessage</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="alert alert-danger">@ErrorMessage</div>
         }
 
-        <form @onsubmit="HandleSubmitAsync">
+        <EditForm Model="FormModel" OnValidSubmit="HandleSubmitAsync"
+                  FormName="CreatePost" method="post" enctype="multipart/form-data">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
             <div class="mb-3">
-                <label for="post-title" class="form-label">Titel</label>
-                <input id="post-title" name="title" class="form-control" @bind="Title" required />
+                <label class="form-label">Titel</label>
+                <InputText class="form-control" @bind-Value="FormModel.Title" />
             </div>
 
             <div class="mb-3">
-                <label for="post-author" class="form-label">Forfatter</label>
-                <input id="post-author" name="author" class="form-control" @bind="Author" required />
+                <label class="form-label">Forfatter</label>
+                <InputText class="form-control" @bind-Value="FormModel.Author" />
             </div>
 
             <div class="mb-3">
-                <label for="post-content" class="form-label">Indhold</label>
-                <textarea id="post-content" name="content" class="form-control" rows="4" @bind="Content" required></textarea>
+                <label class="form-label">Indhold</label>
+                <InputTextArea class="form-control" rows="4" @bind-Value="FormModel.Content" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Billede</label>
+                <InputFile class="form-control" accept="image/*" name="FormModel.ImageFile" />
             </div>
 
             <button type="submit" class="btn btn-primary">Gem opslag</button>
             <a class="btn btn-outline-secondary ms-2" href="@CancelUrl">Annuller</a>
-        </form>
+        </EditForm>
     </div>
 </div>
 
 @code {
-    private string Title { get; set; } = string.Empty;
-    private string Author { get; set; } = string.Empty;
-    private string Content { get; set; } = string.Empty;
-    private string? SuccessMessage { get; set; }
+    [SupplyParameterFromForm(FormName = "CreatePost")]
+    private CreatePostFormModel FormModel { get; set; } = default!;
 
-    [Parameter]
-    public string SubmitUrl { get; set; } = "/";
+    private string? SuccessMessage { get; set; }
+    private string? ErrorMessage { get; set; }
+
+    protected override void OnInitialized()
+    {
+        FormModel ??= new();
+    }
 
     [Parameter]
     public string CancelUrl { get; set; } = "/";
 
     private async Task HandleSubmitAsync()
     {
+        ErrorMessage = null;
+
+        byte[]? imageBytes = null;
+        if (FormModel.ImageFile is not null)
+        {
+            try
+            {
+                await using var stream = FormModel.ImageFile.OpenReadStream();
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                imageBytes = ms.ToArray();
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = $"Kunne ikke læse billedet: {ex.Message}";
+                return;
+            }
+        }
+
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
         var post = new Post
         {
-            Title = Title.Trim(),
-            Author = Author.Trim(),
-            Content = Content.Trim(),
+            Title = FormModel.Title.Trim(),
+            Author = FormModel.Author.Trim(),
+            Content = FormModel.Content.Trim(),
             CreatedAt = DateTime.UtcNow,
             ApplicationUserID = userId,
-            Image = [],
-            Video = []
+            Image = imageBytes,
+            Video = null
         };
 
-        await PostRepository.AddPostAsync(post);
-        SuccessMessage = "Opslaget er gemt.";
+        try
+        {
+            await PostRepository.AddPostAsync(post);
+            SuccessMessage = "Opslaget er gemt.";
+            FormModel = new();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Kunne ikke gemme: {ex.Message}";
+        }
+    }
+
+    private sealed class CreatePostFormModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Title { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Author { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Content { get; set; } = string.Empty;
+
+        // This receives the file from the form post
+        public IFormFile? ImageFile { get; set; }
     }
 }
