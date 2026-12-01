@@ -4,6 +4,7 @@ using PaaPinden.Components;
 using PaaPinden.Components.Account;
 using PaaPinden.Data;
 using PaaPinden.Persistence;
+using MudBlazor.Services;
 
 namespace PaaPinden
 {
@@ -15,6 +16,7 @@ namespace PaaPinden
 
             // Add services to the container.
             builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+            builder.Services.AddMudServices();
 
             builder.Services.AddCascadingAuthenticationState();
             builder.Services.AddScoped<IdentityRedirectManager>();
@@ -30,7 +32,11 @@ namespace PaaPinden
                 })
                 .AddIdentityCookies();
             builder.Services.AddAuthorization();
-
+            builder.Services.AddServerSideBlazor()
+    .AddHubOptions(options =>
+    {
+        options.MaximumReceiveMessageSize = 10 * 1024 * 1024; // 10 MB
+    });
             var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
             builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
                 options.UseSqlServer(connectionString));
