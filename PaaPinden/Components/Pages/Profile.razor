@@ -39,6 +39,7 @@
                 <button type="button" class="profile-button" @onclick="ToggleFollow">
                     @(isFollowing ? "Følg ikke længere" : "Følg")
                 </button>
+                <a class="profile-button" href="messages/@profile.Id">Send besked</a> 
             }
         </div>
 
@@ -90,7 +91,7 @@
     [Parameter]
     public string? UserId { get; set; }
 
-    private ApplicationUser? profile;
+    private ApplicationUser? profile; 
     private string? currentUserId;
     private bool isOwnProfile;
     private bool isFollowing;
@@ -100,12 +101,12 @@
     private bool isEditingProfile = false;
     private IBrowserFile? selectedImage;
 
-    private void HandleImageSelected(InputFileChangeEventArgs e)
+    private void HandleImageSelected(InputFileChangeEventArgs e) 
     {
         selectedImage = e.File;
     }
 
-    private async Task SaveProfile()
+    private async Task SaveProfile() // denne metode gemmer ændringerne til profilen, herunder bio og profilbillede.
     {
         if (profile != null)
         {
