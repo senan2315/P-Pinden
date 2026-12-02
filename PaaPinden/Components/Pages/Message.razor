@@ -1,57 +1,188 @@
 ﻿@page "/messages"
+@page "/messages/{OtherUserId}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@implements IAsyncDisposable
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.SignalR.Client
+@inject IMessageRepository MessageRepository 
+@inject IProfileRepository ProfileRepository
+@inject UserManager<ApplicationUser> UserManager 
+@inject AuthenticationStateProvider AuthenticationStateProvider 
+@inject NavigationManager NavigationManager 
 
 <PageTitle>Beskeder</PageTitle>
 
-<div class="container mt-4"/>
+<h2 class="mb-4">Beskeder</h2>
 
-    <h2 class="mb-4">Beskeder</h2>
+<div class="row border rounded shadow-sm" style="min-height: 500px;">
 
-    <div class="row border rounded shadow-sm"
-         style="min-height: 500px;">
+    <div class="col-md-4 border-end p-3">
+        <h5>Mine samtaler</h5>
 
-        <div class="col-md-4 border-end p-3">
+        <input class="form-control mt-3" placeholder="Søg efter bruger..."
+               @bind="search" @bind:event="oninput" />
+        <hr />
 
-            <h5>Mine samtaler</h5>
-
-            <input class="form-control mt-3" type="text" placeholder="Søg efter bruger..." />
-
-            <hr />
-
+        @if (!string.IsNullOrWhiteSpace(search))
+        {
+            @foreach (var u in SearchResults)
+            {
+                <div class="mb-2"><a href="messages/@u.Id">@u.UserName</a></div>
+            }
+        }
+        else if (partners.Count == 0)
+        {
             <p class="text-muted text-center mt-5">Du har ingen samtaler endnu.</p>
+        }
+        else
+        {
+            @foreach (var p in partners)
+            {
+                <div class="mb-2"><a href="messages/@p.Id">@p.UserName</a></div>
+            }
+        }
+    </div>
 
-        </div>
-
-        <div class="col-md-8 p-3 d-flex flex-column">
-
-            <h5>Ny besked</h5>
+    <div class="col-md-8 p-3 d-flex flex-column">
+        @if (otherUser is null)
+        {
+            <div class="flex-grow-1 d-flex justify-content-center align-items-center">
+                <div class="text-center text-muted"><h5>Start en samtale</h5></div>
+            </div>
+        }
+        else
+        {
+            <h5>@otherUser.UserName</h5>
             <hr />
 
-            <div class="flex-grow-1 d-flex
-                        justify-content-center
-                        align-items-center">
-
-                <div class="text-center text-muted">
-
-                    <h5>Start en samtale</h5>
-
-
-                </div>
-
+            <div class="flex-grow-1" style="overflow-y: auto; max-height: 400px;">
+                @foreach (var m in messages)
+                {
+                    var mine = m.SenderID == currentUserId;
+                    <div class="d-flex @(mine ? "justify-content-end" : "justify-content-start") mb-2">
+                        <div class="p-2 rounded @(mine ? "bg-primary text-white" : "bg-light border")">
+                            @m.Content
+                            <div class="small opacity-75">@m.SentAt.ToString("dd/MM HH:mm")</div>
+                        </div>
+                    </div>
+                }
             </div>
 
             <div class="d-flex gap-2 mt-3">
-
-                <input class="form-control" type="text" placeholder="Skriv en besked.." disabled />
-
-                <button class="btn btn-secondary" disabled>Send</button>
-
+                <input class="form-control" placeholder="Skriv en besked.."
+                       @bind="newMessage" @bind:event="oninput" @onkeydown="SendOnEnter" />
+                <button class="btn btn-primary" @onclick="Send">Send</button>
             </div>
-
-        </div>
-
+        }
     </div>
+</div>
 
 @code {
+    [Parameter] public string? OtherUserId { get; set; }
 
+    private HubConnection? hubConnection;
+    private string? currentUserId;
+    private ApplicationUser? otherUser;
+    private List<MessageModel> messages = new();
+    private List<ApplicationUser> partners = new();
+    private List<ApplicationUser> allUsers = new();
+    private string search = "";
+    private string newMessage = "";
+
+    private IEnumerable<ApplicationUser> SearchResults =>
+        allUsers.Where(u => u.Id != currentUserId
+            && (u.UserName ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+        currentUserId = user?.Id;
+        if (currentUserId is null) return;
+
+        allUsers = await ProfileRepository.GetAllProfilesAsync();
+        partners = await MessageRepository.GetPartnersAsync(currentUserId);
+
+        hubConnection = new HubConnectionBuilder()
+            .WithUrl(NavigationManager.ToAbsoluteUri("/chathub"))
+            .Build();
+
+        hubConnection.On<string, string, string, DateTime>("ReceiveMessage",
+            (senderId, receiverId, content, sentAt) => InvokeAsync(() =>
+            {
+                // Tilføj samtalepartneren i listen, hvis det er en ny
+                var otherId = senderId == currentUserId ? receiverId : senderId;
+                if (partners.All(p => p.Id != otherId))
+                {
+                    var u = allUsers.FirstOrDefault(x => x.Id == otherId);
+                    if (u != null) partners.Add(u);
+                }
+
+                // Vis kun beskeden, hvis den hører til den åbne samtale
+                if (otherUser != null &&
+                    ((senderId == otherUser.Id && receiverId == currentUserId) ||
+                     (senderId == currentUserId && receiverId == otherUser.Id)))
+                {
+                    messages.Add(new MessageModel
+                    {
+                        SenderID = senderId,
+                        ReceiverID = receiverId,
+                        Content = content,
+                        SentAt = sentAt
+                    });
+                }
+
+                StateHasChanged();
+            }));
+
+        await hubConnection.StartAsync();
+        await hubConnection.SendAsync("JoinUser", currentUserId);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (currentUserId is null || OtherUserId is null)
+        {
+            otherUser = null;
+            messages = new();
+            return;
+        }
+
+        otherUser = await ProfileRepository.GetProfileByIdAsync(OtherUserId);
+        messages = otherUser is null
+            ? new()
+            : await MessageRepository.GetConversationAsync(currentUserId, OtherUserId);
+    }
+
+    private async Task Send()
+    {
+        if (string.IsNullOrWhiteSpace(newMessage) || currentUserId is null
+            || otherUser is null || hubConnection is null) return;
+
+        var text = newMessage.Trim();
+        newMessage = "";
+
+        await MessageRepository.AddAsync(new MessageModel
+        {
+            SenderID = currentUserId,
+            ReceiverID = otherUser.Id,
+            Content = text,
+            SentAt = DateTime.Now
+        });
+
+        await hubConnection.SendAsync("SendMessage", currentUserId, otherUser.Id, text);
+    }
+
+    private async Task SendOnEnter(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Send();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (hubConnection is not null)
+            await hubConnection.DisposeAsync();
+    }
 }
-

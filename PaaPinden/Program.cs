@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using MudBlazor.Services;
 using PaaPinden.Components;
 using PaaPinden.Components.Account;
 using PaaPinden.Data;
+using PaaPinden.Hubs;
 using PaaPinden.Persistence;
-using MudBlazor.Services;
 
 namespace PaaPinden
 {
@@ -24,6 +25,9 @@ namespace PaaPinden
             builder.Services.AddScoped<IPostRepository, PostRepository>();
             builder.Services.AddScoped<IProfileRepository, ProfileRepository>();
             builder.Services.AddScoped<IFollowRepository, FollowRepository>();
+            builder.Services.AddSignalR();
+            builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+
 
             builder.Services.AddAuthentication(options =>
                 {
@@ -81,6 +85,7 @@ namespace PaaPinden
 
             app.MapStaticAssets();
             app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+            app.MapHub<ChatHub>("/chathub"); // Tilføj denne linje for at mappe ChatHub til /chathub
 
             // Add additional endpoints required by the Identity /Account Razor components.
             app.MapAdditionalIdentityEndpoints();
