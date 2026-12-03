@@ -2,167 +2,453 @@
 @page "/profile/{UserId}"
 @rendermode InteractiveServer
 
-@inject IProfileRepository ProfileRepository 
+@inject IProfileRepository ProfileRepository
 @inject IFollowRepository FollowRepository
+
+@inject IPostRepository PostRepository
+@inject IRecipeRepository RecipeRepository
+
 @inject UserManager<ApplicationUser> UserManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
+<PageTitle>Profil</PageTitle>
 <h3>Profil</h3>
 
-<div class="profile-page">
-
-    <div class="profile-header">
-
-        <div class="profile-picture">
-            Profilbillede
-        </div>
-
-        <div class="profile-info">
-            <div>
-                <strong>@followerCount</strong>
-                <p>Følgere</p>
-            </div>
-
-            <div>
-                <strong>@followingCount</strong>
-                <p>Følger</p>
-            </div>
-
-            @if (isOwnProfile)
-            {
-                <button type="button" class="profile-button" @onclick="OpenEditProfile">
-                    Rediger profil
-                </button>
-            }
-            else if (profile != null)
-            {
-                <button type="button" class="profile-button" @onclick="ToggleFollow">
-                    @(isFollowing ? "Følg ikke længere" : "Følg")
-                </button>
-                <a class="profile-button" href="messages/@profile.Id">Send besked</a> 
-            }
-        </div>
-
-    </div>
-
-    @if (isEditingProfile)
+@if (isLoading)
+{
+    <p>Henter profil...</p>
+}
+else if (profile == null)
+{
+    @if (currentUserId == null && UserId == null)
     {
-        <div class="bio">
-            <h4>Rediger profil</h4>
-
-            <label>Bio</label>
-            <textarea @bind="bioText" class="form-control"></textarea>
-            <label>Profilbillede</label>
-            <InputFile OnChange="HandleImageSelected"
-                       accept="image/*"
-                       class="form-control" />
-
-            <br />
-            <button type="button" class="profile-button" @onclick="SaveProfile">
-                Gem ændringer
-            </button>
-
-            <button type="button" class="profile-button" @onclick="CloseEditProfile">
-                Annuller
-            </button>
-        </div>
+        <p>Du skal være logget ind for at se din egen profil.</p>
     }
     else
     {
-        <div class="bio">
-            <p>@(profile?.Bio ?? "Ingen bio endnu...")</p>
-        </div>
+        <p>@(errorMessage ?? "Profilen blev ikke fundet.")</p>
     }
+}
+else
+{
 
-    <hr />
+    <div class="profile-page">
+        <div class="profile-header">
+            <div class="profile-picture">
+                @if (selectedImage != null || profile.ProfilePicture != null)
+                {
+                    <img src="@GetImageSource(selectedImage ?? profile.ProfilePicture)" alt="Profilbillede" />
+                }
+                else
+                {
+                    <span>Profilbillede</span>
+                }
+            </div>
+            <div>
+                <h4>@(string.IsNullOrWhiteSpace(profile.DisplayName) ? "Intet navn endnu" : profile.DisplayName)</h4>
+                <div class="profile-info">
+                    <div class="profile-stat"><strong>@posts.Count</strong>Opslag</div>
+                    <div class="profile-stat"><strong>@recipes.Count</strong>Opskrifter</div>
+                    <AuthorizeView>
+                        <Authorized>
+                            <button class="profile-stat stat-button" @onclick="ShowFollowers"><strong>@followersCount</strong>Følgere</button>
+                            <button class="profile-stat stat-button" @onclick="ShowFollowing"><strong>@followingCount</strong>Følger</button>
+                        </Authorized>
+                        <NotAuthorized>
+                            <div class="profile-stat"><strong>@followersCount</strong>Følgere</div>
+                            <div class="profile-stat"><strong>@followingCount</strong>Følger</div>
+                        </NotAuthorized>
+                    </AuthorizeView>
+                </div>
+                <div class="profile-actions">
+                    @if (isOwnProfile)
+                    {
+                        <button class="profile-button" @onclick="OpenEditProfile" disabled="@(isEditingProfile || isBusy)">Rediger profil</button>
+                    }
+                    else if (currentUserId != null)
+                    {
+                        <button class="profile-button" @onclick="ToggleFollow" disabled="@isBusy">@(isFollowing ? "Følg ikke længere" : "Følg")</button>
+                        <a class="profile-button" href="messages/@profile.Id">Send besked</a>
+                    }
+                </div>
+            </div>
+        </div>
 
-    <div class="posts">
-        <div class="post">Opslag 1</div>
-        <div class="post">Opslag 2</div>
-        <div class="post">Opslag 3</div>
-        <div class="post">Opslag 4</div>
-        <div class="post">Opslag 5</div>
-        <div class="post">Opslag 6</div>
+        @if (errorMessage != null)
+        {
+            <p class="alert alert-danger mt-3">@errorMessage</p>
+        }
+
+        @if (isEditingProfile)
+        {
+            <div class="bio edit-profile">
+                <h4>Rediger profil</h4>
+
+                <label>Navn</label>
+                <input @bind="displayName" class="form-control" maxlength="50" disabled="@isBusy" />
+
+                <label>Bio</label>
+                <textarea @bind="bioText" class="form-control" disabled="@isBusy"></textarea>
+                <label>Profilbillede (maks. 2 MB)</label>
+                <InputFile OnChange="HandleImageSelected" accept="image/*" class="form-control" disabled="@isBusy" />
+
+                <div class="profile-actions">
+                    <button class="profile-button" @onclick="SaveProfile" disabled="@(isBusy || imageError)">Gem ændringer</button>
+                    <button class="profile-button" @onclick="CloseEditProfile" disabled="@isBusy">Annuller</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="bio"><p>@(profile.Bio ?? "Ingen bio endnu...")</p></div>
+        }
+
+        <hr />
+        <div class="profile-tabs">
+            <button class="profile-tab @(!showRecipes ? "active" : "")" @onclick="() => showRecipes = false">Opslag</button>
+            <button class="profile-tab @(showRecipes ? "active" : "")" @onclick="() => showRecipes = true">Opskrifter</button>
+        </div>
+        @if (!showRecipes)
+        {
+            @if (posts.Count == 0)
+            {
+                <p>Ingen opslag endnu...</p>
+            }
+            <div class="posts">
+                @foreach (Post post in posts)
+                {
+                    <div class="post">
+                        @if (post.Image != null)
+                        {
+                            <img class="post-media" src="@GetImageSource(post.Image)" alt="@post.Title" />
+                        }
+                        @if (post.Video != null && post.Video.Length > 0)
+                        {
+                            <video class="post-media" src="@GetVideoSource(post.Video)" controls></video>
+                        }
+                        <div class="post-body">
+                            <h5>@post.Title</h5>
+                            <p class="post-content">@post.Content</p>
+                            <small>@post.CreatedAt.ToString("dd.MM.yyyy")</small>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            @if (recipes.Count == 0)
+            {
+                <p class="empty-state">Ingen opskrifter endnu.</p>
+            }
+            <div class="posts">
+                @foreach (var recipe in recipes)
+                {
+                    <div class="post">
+                        <div class="post-body">
+                            <h5>@recipe.Title</h5>
+                            <p>@recipe.Difficulty</p>
+                            <p class="post-content">@recipe.Content</p>
+                            <small>@recipe.CreatedAt.ToString("dd.MM.yyyy")</small>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
     </div>
 
-</div>
+    @if (showFollowList && currentUserId != null)
+    {
+        <div class="follow-overlay">
+            <div class="follow-dialog" role="dialog" aria-modal="true" aria-label="@followListTitle">
+                <div class="follow-heading">
+                    <h4>@followListTitle</h4>
+                    <button class="profile-button" @onclick="() => showFollowList = false">Luk</button>
+                </div>
+                @if (visibleUsers.Count == 0)
+                {
+                    <p class="empty-state">Ingen brugere endnu.</p>
+                }
+                <ul class="follow-list">
+                    @foreach (var user in visibleUsers)
+                    {
+                        <li>
+                            <a href="profile/@user.Id" @onclick="() => showFollowList = false">
+                                @if (user.ProfilePicture != null)
+                                {
+                                    <span class="small-avatar"><img src="@GetImageSource(user.ProfilePicture)" alt="" /></span>
+                                }
+                                @(string.IsNullOrWhiteSpace(user.DisplayName) ? "Intet navn endnu" : user.DisplayName)
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+    }
+}
 
 @code {
     [Parameter]
     public string? UserId { get; set; }
 
-    private ApplicationUser? profile; 
+    private ApplicationUser? profile;
     private string? currentUserId;
+
     private bool isOwnProfile;
     private bool isFollowing;
-    private int followerCount;
-    private int followingCount;
+    private bool isEditingProfile;
+    private bool isLoading = true;
+    private bool isBusy; //deaktiverer en knap hvis en anden handling er i gang:)
+    private bool imageError;
+    private bool showRecipes;
+    private bool showFollowList;
+    private string followListTitle = "";
     private string bioText = "";
-    private bool isEditingProfile = false;
-    private IBrowserFile? selectedImage;
+    private string displayName = "";
+    private string? errorMessage;
+    private byte[]? selectedImage;
+    private int followersCount;
+    private int followingCount;
 
-    private void HandleImageSelected(InputFileChangeEventArgs e) 
+    private List<Post> posts = new();
+    private List<RecipeModel> recipes = new();
+    private List<ApplicationUser> followers = new();
+    private List<ApplicationUser> following = new();
+    private List<ApplicationUser> visibleUsers = new();
+
+
+    protected override async Task OnParametersSetAsync()
     {
-        selectedImage = e.File;
+        isLoading = true;
+        profile = null;
+        currentUserId = null;
+        isOwnProfile = false;
+        showRecipes = false;
+        showFollowList = false;
+        visibleUsers = new();
+        CloseEditProfile();
+
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (authState.User.Identity?.IsAuthenticated == true)
+            {
+                currentUserId = UserManager.GetUserId(authState.User);
+            }
+            var idToShow = UserId ?? currentUserId;
+
+            if (idToShow == null)
+            {
+                errorMessage = "Du skal være logget ind for at se din profil.";
+                return;
+            }
+
+            profile = await ProfileRepository.GetProfileByIdAsync(idToShow);
+            if (profile == null) return;
+
+            isOwnProfile = idToShow == currentUserId;
+            posts = await PostRepository.GetPostsByUserIdAsync(idToShow);
+            posts = posts.OrderByDescending(p => p.CreatedAt).ToList();
+            recipes = await RecipeRepository.GetRecipesByUserIdAsync(idToShow);
+            recipes = recipes.OrderByDescending(r => r.CreatedAt).ToList();
+            await LoadFollowDataAsync(idToShow);
+        }
+        catch (Exception)
+        {
+            profile = null;
+            errorMessage = "Profilen kunne ikke indlæses.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
     }
 
-    private async Task SaveProfile() // denne metode gemmer ændringerne til profilen, herunder bio og profilbillede.
+    private async Task LoadFollowDataAsync(string profileUserId)
     {
-        if (profile != null)
+        followersCount = await FollowRepository.CountFollowersAsync(profileUserId);
+        followingCount = await FollowRepository.CountFollowingAsync(profileUserId);
+
+        followers.Clear();
+        following.Clear();
+        isFollowing = false;
+
+        if (currentUserId != null)
         {
-            profile.Bio = bioText;
+            followers = await FollowRepository.GetFollowersAsync(profileUserId);
+            following = await FollowRepository.GetFollowingAsync(profileUserId);
 
-            await ProfileRepository.UpdateProfileAsync(profile);
-
-            isEditingProfile = false;
+            if (!isOwnProfile)
+            {
+                isFollowing = await FollowRepository.IsFollowingAsync(currentUserId, profileUserId);
+            }
         }
+    }
+
+    private void ShowFollowers()
+    {
+        if (currentUserId == null) return;
+
+        visibleUsers = followers;
+        followListTitle = "Følgere";
+        showFollowList = true;
+    }
+
+    private void ShowFollowing()
+    {
+        if (currentUserId == null) return;
+
+        visibleUsers = following;
+        followListTitle = "Følger";
+        showFollowList = true;
     }
 
     private void OpenEditProfile()
     {
+        if (!isOwnProfile || isBusy) return;
+
         bioText = profile?.Bio ?? "";
+        displayName = profile?.DisplayName ?? "";
+        selectedImage = null;
+        imageError = false;
+        errorMessage = null;
         isEditingProfile = true;
     }
 
     private void CloseEditProfile()
     {
         isEditingProfile = false;
+        selectedImage = null;
+        imageError = false;
+        errorMessage = null;
     }
 
-    protected override async Task OnParametersSetAsync()
+    private async Task HandleImageSelected(InputFileChangeEventArgs e)
     {
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        var currentUser = await UserManager.GetUserAsync(authState.User);
-        currentUserId = currentUser?.Id;
+        if (!isOwnProfile || !isEditingProfile || isBusy) return;
+        isBusy = true;
+        errorMessage = null;
+        selectedImage = null;
+        imageError = false;
+        try
+        {
+            //det samme som i post
+            using var stream = e.File.OpenReadStream(2 * 1024 * 1024);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var image = memory.ToArray();
 
-        var idToShow = UserId ?? currentUserId;
-        if (idToShow is null) return;
-
-        profile = await ProfileRepository.GetProfileByIdAsync(idToShow);
-        isOwnProfile = idToShow == currentUserId;
-
-        await LoadFollowDataAsync(idToShow);
+            if (GetImageSource(image) == "")
+            {
+                imageError = true;
+                errorMessage = "Vælg et JPG-, PNG-, GIF- eller WebP-billede.";
+                return;
+            }
+            selectedImage = image;
+        }
+        catch (Exception)
+        {
+            imageError = true;
+            errorMessage = "Billedet kunne ikke læses. Maks. 2 MB.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
     }
 
-    private async Task LoadFollowDataAsync(string profileUserId)
+    private async Task SaveProfile()
     {
-        followerCount = await FollowRepository.CountFollowersAsync(profileUserId);
-        followingCount = await FollowRepository.CountFollowingAsync(profileUserId);
-
-        isFollowing = currentUserId is not null && !isOwnProfile
-            && await FollowRepository.IsFollowingAsync(currentUserId, profileUserId);
+        if (profile == null || !isOwnProfile || !isEditingProfile || isBusy) return;
+        if (imageError) return;
+        if (displayName.Trim().Length > 50)
+        {
+            errorMessage = "Navnet må maks. være 50 tegn.";
+            return;
+        }
+        isBusy = true;
+        errorMessage = null;
+        var editedProfile = profile;
+        try
+        {
+            //kun ændringer ift. navn, bio og profilbillede
+            var updatedProfile = new ApplicationUser
+            {
+                Id = editedProfile.Id,
+                DisplayName = displayName.Trim(),
+                Bio = bioText,
+                ProfilePicture = selectedImage ?? editedProfile.ProfilePicture
+            };
+            await ProfileRepository.UpdateProfileAsync(updatedProfile);
+            editedProfile.DisplayName = updatedProfile.DisplayName;
+            editedProfile.Bio = updatedProfile.Bio;
+            editedProfile.ProfilePicture = updatedProfile.ProfilePicture;
+            if (profile == editedProfile) CloseEditProfile();
+        }
+        catch (Exception)
+        {
+            errorMessage = "Profilen kunne ikke gemmes.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
     }
 
     private async Task ToggleFollow()
     {
-        if (currentUserId is null || profile is null) return;
+        if (currentUserId == null || profile == null || isOwnProfile || isBusy) return;
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            var profileId = profile.Id;
 
-        if (isFollowing)
-            await FollowRepository.UnfollowAsync(currentUserId, profile.Id);
-        else
-            await FollowRepository.FollowAsync(currentUserId, profile.Id);
+            if (isFollowing)
+                await FollowRepository.UnfollowAsync(currentUserId, profileId);
+            else
+                await FollowRepository.FollowAsync(currentUserId, profileId);
 
-        await LoadFollowDataAsync(profile.Id);
+            if (profile?.Id == profileId)
+            {
+                await LoadFollowDataAsync(profileId);
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "Følgerforholdet kunne ikke opdateres.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
     }
 
+    //de nedenstående metoder er AI, men kan forstå at browseren skal have en base64-streng for at vise billeder og videoer, så de er nødvendige..
+    private string GetImageSource(byte[]? image)
+    {
+        if (image == null || image.Length < 12) return "";
+
+        string format;
+        // De første bytes fortæller, hvilket billedformat der er tale om.
+        if (image[0] == 255 && image[1] == 216 && image[2] == 255) format = "jpeg";
+        else if (image[0] == 137 && image[1] == 80 && image[2] == 78 && image[3] == 71) format = "png";
+        else if (image[0] == 71 && image[1] == 73 && image[2] == 70) format = "gif";
+        else if (image[0] == 82 && image[1] == 73 && image[2] == 70 && image[3] == 70
+            && image[8] == 87 && image[9] == 69 && image[10] == 66 && image[11] == 80) format = "webp";
+        else
+            return "";
+
+        return $"data:image/{format};base64,{Convert.ToBase64String(image)}";
+    }
+
+    private string GetVideoSource(byte[] video)
+    {
+        if (video.Length < 12) return ""; string format;
+        if (video[4] == 102 && video[5] == 116 && video[6] == 121 && video[7] == 112) format = "mp4";
+        else if (video[0] == 26 && video[1] == 69 && video[2] == 223 && video[3] == 163) format = "webm";
+        else return "";
+        return $"data:video/{format};base64,{Convert.ToBase64String(video)}";
+    }
 }

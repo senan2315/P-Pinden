@@ -5,28 +5,43 @@ namespace PaaPinden.Persistence
 {
     public class ProfileRepository : IProfileRepository
     {
-        private readonly ApplicationDbContext _context;
+        private readonly IDbContextFactory<ApplicationDbContext> _contextFactory;
 
-        public ProfileRepository(ApplicationDbContext context)
+        public ProfileRepository(IDbContextFactory<ApplicationDbContext> contextFactory)
         {
-            _context = context;
+            _contextFactory = contextFactory;
         }
 
         public async Task<ApplicationUser?> GetProfileByIdAsync(string userId)
         {
-            return await _context.Users
-                .FirstOrDefaultAsync(u => u.Id == userId);
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            return await context.Users.FirstOrDefaultAsync(u => u.Id == userId);
         }
 
         public async Task<List<ApplicationUser>> GetAllProfilesAsync()
         {
-            return await _context.Users.ToListAsync();
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            return await context.Users.ToListAsync();
         }
 
         public async Task UpdateProfileAsync(ApplicationUser user)
         {
-            _context.Users.Update(user);
-            await _context.SaveChangesAsync();
+            await using var context = await _contextFactory.CreateDbContextAsync();
+
+            var existingUser = await context.Users
+                .FirstOrDefaultAsync(u => u.Id == user.Id);
+
+            if (existingUser == null)
+            {
+                throw new InvalidOperationException("Profilen findes ikke.");
+            }
+
+            // Opdater brugerens profil
+            existingUser.DisplayName = user.DisplayName;
+            existingUser.Bio = user.Bio;
+            existingUser.ProfilePicture = user.ProfilePicture;
+
+            await context.SaveChangesAsync();
         }
     }
 }
