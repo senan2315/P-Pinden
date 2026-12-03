@@ -1,4 +1,5 @@
 ﻿@page "/"
+@inject IPostRepository PostRepository //Dette bruges til at hente alle posts fra databasen
 
 <PageTitle>Forside | På Pinden</PageTitle>
 
@@ -76,7 +77,7 @@
     <!-- Feed -->
     <h4 class="mb-3">Seneste opslag</h4>
 
-    @if (!VisiblePosts.Any())
+    @if (!VisiblePosts.Any()) //Hvis der ikke er nogle posts at vise, vises denne besked
     {
         <div class="text-center py-5">
             <h5>Ingen opslag fundet</h5>
@@ -89,15 +90,24 @@
     {
         <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
 
-            @foreach (var post in VisiblePosts)
+            @foreach (var post in VisiblePosts) //Går igennem alle posts og viser dem i feedet
             {
+                var imageSource = GetImageSource(post.Image);
+
                 <div class="col">
 
                     <article class="post-card">
 
                         <!-- Opslagsbillede -->
-                        <div class="post-image @post.BackgroundClass">
-                            <span>På Pinden</span>
+                        <div class="post-image @GetBackgroundClass(post)">
+                            @if (!string.IsNullOrEmpty(imageSource))
+                            {
+                                <img src="@imageSource" alt="@post.Title" />
+                            }
+                            else
+                            {
+                                <span>På Pinden</span>
+                            }
                         </div>
 
                         <!-- Opslagsinformation -->
@@ -122,7 +132,7 @@
                                 </span>
 
                                 <span class="post-likes">
-                                    ♥ @post.Likes
+                                    ♥ @post.Likes.Count
                                 </span>
 
                             </div>
@@ -271,61 +281,21 @@
     [SupplyParameterFromQuery(Name = "sort")]
     public string? Sort { get; set; }
 
+    private List<Post> Posts = new();
 
-    // Midlertidige testopslag
-    // Erstattes senere med data fra databasen
-
-    private List<FeedPost> Posts = new()
+    protected override async Task OnInitializedAsync()
     {
-        new FeedPost
-        {
-            Title = "Min første strikkede sweater",
-            Author = "Sofie",
-            Content = "Endelig færdig med min nye sweater!",
-            Likes = 42,
-            CreatedAt = new DateTime(2026, 11, 10),
-            BackgroundClass = "yarn-cream"
-        },
-
-        new FeedPost
-        {
-            Title = "Hjemmestrikket halstørklæde",
-            Author = "Emma",
-            Content = "Mit seneste projekt i blødt uldgarn.",
-            Likes = 28,
-            CreatedAt = new DateTime(2026, 11, 9),
-            BackgroundClass = "yarn-pink"
-        },
-
-        new FeedPost
-        {
-            Title = "Strikkede sokker",
-            Author = "Maria",
-            Content = "Varme sokker til vinteren.",
-            Likes = 65,
-            CreatedAt = new DateTime(2026, 11, 8),
-            BackgroundClass = "yarn-green"
-        },
-
-        new FeedPost
-        {
-            Title = "Mit nye strikkeprojekt",
-            Author = "Anna",
-            Content = "Er begyndt på en cardigan.",
-            Likes = 19,
-            CreatedAt = new DateTime(2026, 11, 7),
-            BackgroundClass = "yarn-blue"
-        }
-    };
+        Posts = await PostRepository.GetAllPostsAsync();
+    }
 
 
     // Søgning og sortering
 
-    private IEnumerable<FeedPost> VisiblePosts
+    private IEnumerable<Post> VisiblePosts
     {
         get
         {
-            IEnumerable<FeedPost> result = Posts;
+            IEnumerable<Post> result = Posts;
 
             if (!string.IsNullOrWhiteSpace(Search))
             {
@@ -362,16 +332,40 @@
         }
     }
 
-
-    // Midlertidig model til forsiden
-
-    private class FeedPost
+    private static string GetBackgroundClass(Post post)
     {
-        public string Title { get; set; } = "";
-        public string Author { get; set; } = "";
-        public string Content { get; set; } = "";
-        public int Likes { get; set; }
-        public DateTime CreatedAt { get; set; }
-        public string BackgroundClass { get; set; } = "";
+        return (post.PostID % 4) switch
+        {
+            1 => "yarn-pink",
+            2 => "yarn-green",
+            3 => "yarn-blue",
+            _ => "yarn-cream"
+        };
+    }
+
+    private static string GetImageSource(byte[]? image)
+    {
+        if (image == null || image.Length < 12)
+        {
+            return string.Empty;
+        }
+
+        string format;
+        if (image[0] == 255 && image[1] == 216 && image[2] == 255) format = "jpeg";
+        else if (image[0] == 137 && image[1] == 80 && image[2] == 78 && image[3] == 71) format = "png";
+        else if (image[0] == 71 && image[1] == 73 && image[2] == 70) format = "gif";
+        else if (image[0] == 82 && image[1] == 73 && image[2] == 70 && image[3] == 70
+            && image[8] == 87 && image[9] == 69 && image[10] == 66 && image[11] == 80) format = "webp";
+        else return string.Empty;
+
+        return $"data:image/{format};base64,{Convert.ToBase64String(image)}";
     }
 }
+
+<style>
+    .post-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+</style>

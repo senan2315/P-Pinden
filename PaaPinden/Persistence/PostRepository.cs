@@ -39,7 +39,9 @@ namespace PaaPinden.Persistence
         public async Task<List<Post>> GetAllPostsAsync()
         {
             await using var context = await _contextFactory.CreateDbContextAsync();
-            return await context._posts.ToListAsync();
+            return await context._posts
+                .Include(post => post.Likes)
+                .ToListAsync();
         }
 
         public async Task<Post?> GetPostByIdAsync(int id)

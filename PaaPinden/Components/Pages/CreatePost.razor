@@ -1,5 +1,9 @@
 ﻿@page "/createpost"
 @rendermode InteractiveServer
+@attribute [Authorize]
+
+@using Microsoft.AspNetCore.Authorization
+
 @inject IPostRepository PostRepository
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
@@ -38,7 +42,7 @@
 
             <div class="mb-3">
                 <label class="form-label">Billede</label>
-                <InputFile class="form-control" accept="image/*" name="FormModel.ImageFile" />
+                <InputFile class="form-control" accept="image/*" OnChange="HandleImageSelected" />
             </div>
 
             <button type="submit" class="btn btn-primary">Gem opslag</button>
@@ -53,6 +57,9 @@
 
     private string? SuccessMessage { get; set; }
     private string? ErrorMessage { get; set; }
+    private byte[]? ImageBytes { get; set; }
+
+    private const long MaxImageSize = 10 * 1024 * 1024;
 
     protected override void OnInitialized()
     {
@@ -66,25 +73,8 @@
     {
         ErrorMessage = null;
 
-        byte[]? imageBytes = null;
-        if (FormModel.ImageFile is not null)
-        {
-            try
-            {
-                await using var stream = FormModel.ImageFile.OpenReadStream();
-                using var ms = new MemoryStream();
-                await stream.CopyToAsync(ms);
-                imageBytes = ms.ToArray();
-            }
-            catch (Exception ex)
-            {
-                ErrorMessage = $"Kunne ikke læse billedet: {ex.Message}";
-                return;
-            }
-        }
-
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync(); // Henter brugerens ID fra claims
+        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value; // Henter brugerens ID fra claims
 
         var post = new Post
         {
@@ -93,7 +83,7 @@
             Content = FormModel.Content.Trim(),
             CreatedAt = DateTime.UtcNow,
             ApplicationUserID = userId,
-            Image = imageBytes,
+            Image = ImageBytes,
             Video = null
         };
 
@@ -102,6 +92,7 @@
             await PostRepository.AddPostAsync(post);
             SuccessMessage = "Opslaget er gemt.";
             FormModel = new();
+            ImageBytes = null;
         }
         catch (Exception ex)
         {
@@ -109,7 +100,25 @@
         }
     }
 
-    private sealed class CreatePostFormModel
+    private async Task HandleImageSelected(InputFileChangeEventArgs e) // Håndterer billedvalg og konverterer det til byte-array som kan gemmes i databasen
+    {
+        ErrorMessage = null;
+
+        try
+        {
+            await using var stream = e.File.OpenReadStream(MaxImageSize); // Begrænser filstørrelsen til 10 MB
+            using var memoryStream = new MemoryStream(); // Opretter en MemoryStream til at gemme billeddataene
+            await stream.CopyToAsync(memoryStream); // Kopierer billeddataene til MemoryStream
+            ImageBytes = memoryStream.ToArray(); // Konverterer MemoryStream til byte-array
+        }
+        catch (Exception ex)
+        {
+            ImageBytes = null;
+            ErrorMessage = $"Kunne ikke læse billedet: {ex.Message}";
+        }
+    }
+
+    private sealed class CreatePostFormModel // Definerer en klasse til at holde formular-dataene
     {
         [System.ComponentModel.DataAnnotations.Required]
         public string Title { get; set; } = string.Empty;
@@ -120,7 +129,5 @@
         [System.ComponentModel.DataAnnotations.Required]
         public string Content { get; set; } = string.Empty;
 
-        // This receives the file from the form post
-        public IFormFile? ImageFile { get; set; }
     }
 }
