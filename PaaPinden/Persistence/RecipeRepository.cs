@@ -33,18 +33,21 @@ namespace PaaPinden.Persistence
             return await _context.Recipe.ToListAsync();
         }
 
-        // dette skal vi lige snakke om.
+        
 
         public Task<Recipe?> GetRecipeByIdAsync(int id)
         {
             throw new NotImplementedException();
         }
 
-        public Task<List<Recipe>> GetRecipesByUserIdAsync(string userId)
+        //bruges i profilsiden
+        public async Task<List<Recipe>> GetRecipesByUserIdAsync(string userId)
         {
-            throw new NotImplementedException();
+            return await _context.Recipe
+                .Where(r => r.ApplicationUserID == userId)
+                .ToListAsync();
         }
-        // --------------------------------------^^
+
         public async Task<List<Recipe>> SearchRecipesAsync(string searchTerm)
         {
             return await _context.Recipe

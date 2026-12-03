@@ -9,6 +9,9 @@ namespace PaaPinden.Data
         public byte[]? ProfilePicture { get; set; }
         public string? Bio { get; set; }
 
+        //tilføjet displayname så man kan ændre sit navn i profilsiden
+        public string? DisplayName { get; set; }
+
         public List<Post> Posts { get; set; } = new();
         public List<Recipe> Recipes { get; set; } = new();
         

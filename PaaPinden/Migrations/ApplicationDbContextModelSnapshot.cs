@@ -207,6 +207,9 @@ namespace PaaPinden.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("DisplayName")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -718,7 +721,8 @@ namespace PaaPinden.Migrations
                 {
                     b.HasOne("PaaPinden.Data.ApplicationUser", "ApplicationUser")
                         .WithMany("Posts")
-                        .HasForeignKey("ApplicationUserID");
+                        .HasForeignKey("ApplicationUserID")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("ApplicationUser");
                 });
