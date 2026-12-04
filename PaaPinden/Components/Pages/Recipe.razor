@@ -51,6 +51,19 @@
         <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
             @foreach (var recipe in VisibleRecipes)
             {
+                var imageSource = GetImageSource(recipe.Image);
+
+                <div class="recipe-image @GetBackgroundClass(recipe)">
+                    @if (!string.IsNullOrEmpty(imageSource))
+                    {
+                        <img src="@imageSource" alt="@recipe.Title" />
+                    }
+                    else
+                    {
+                        <span>På Pinden</span>
+                    }
+                </div>
+
                 <div class="col">
                     <article class="card h-100">
                         <div class="card-body d-flex flex-column">
@@ -112,5 +125,33 @@
         };
 
         return result.ToList();
+    }
+    private static string GetBackgroundClass(RecipeModel recipe)
+    {
+        return (recipe.RecipeID % 4) switch
+        {
+            1 => "yarn-pink",
+            2 => "yarn-green",
+            3 => "yarn-blue",
+            _ => "yarn-cream"
+        };
+    }
+
+    private static string GetImageSource(byte[]? image)
+    {
+        if (image == null || image.Length < 12)
+        {
+            return string.Empty;
+        }
+
+        string format;
+        if (image[0] == 255 && image[1] == 216 && image[2] == 255) format = "jpeg";
+        else if (image[0] == 137 && image[1] == 80 && image[2] == 78 && image[3] == 71) format = "png";
+        else if (image[0] == 71 && image[1] == 73 && image[2] == 70) format = "gif";
+        else if (image[0] == 82 && image[1] == 73 && image[2] == 70 && image[3] == 70
+            && image[8] == 87 && image[9] == 69 && image[10] == 66 && image[11] == 80) format = "webp";
+        else return string.Empty;
+
+        return $"data:image/{format};base64,{Convert.ToBase64String(image)}";
     }
 }

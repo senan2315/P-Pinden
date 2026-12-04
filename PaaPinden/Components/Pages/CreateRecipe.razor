@@ -1,6 +1,11 @@
 ﻿@page "/recipe/create"
 @inject IRecipeRepository RecipeRepository
 @inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+@using Microsoft.AspNetCore.Authorization
 
 <PageTitle>Opret opskrift | På Pinden</PageTitle>
 
@@ -14,23 +19,24 @@
                 <div class="alert alert-danger">@ErrorMessage</div>
             }
 
-            <EditForm Model="@Model" method="post" FormName="create-recipe" OnValidSubmit="HandleValidSubmit">
+            <EditForm Model="FormModel" OnValidSubmit="HandleValidSubmit"
+                      FormName="CreateRecipe" method="post" enctype="multipart/form-data">
                 <DataAnnotationsValidator />
                 <ValidationSummary />
 
                 <div class="mb-3">
                     <label for="recipe-title" class="form-label">Titel</label>
-                    <InputText id="recipe-title" class="form-control" @bind-Value="Model.Title" />
+                    <InputText id="recipe-title" class="form-control" @bind-Value="FormModel.Title" />
                 </div>
 
                 <div class="mb-3">
                     <label for="recipe-author" class="form-label">Forfatter</label>
-                    <InputText id="recipe-author" class="form-control" @bind-Value="Model.Author" />
+                    <InputText id="recipe-author" class="form-control" @bind-Value="FormModel.Author" />
                 </div>
 
                 <div class="mb-3">
                     <label for="recipe-difficulty" class="form-label">Sværhedsgrad</label>
-                    <InputSelect id="recipe-difficulty" class="form-select" @bind-Value="Model.Difficulty">
+                    <InputSelect id="recipe-difficulty" class="form-select" @bind-Value="FormModel.Difficulty">
                         <option value="@RecipeModel.DifficultyLevel.Begynder">Begynder</option>
                         <option value="@RecipeModel.DifficultyLevel.Øvet">Øvet</option>
                         <option value="@RecipeModel.DifficultyLevel.Svært">Svært</option>
@@ -39,7 +45,13 @@
 
                 <div class="mb-3">
                     <label for="recipe-content" class="form-label">Beskrivelse</label>
-                    <InputTextArea id="recipe-content" class="form-control" rows="5" @bind-Value="Model.Content" />
+                    <InputTextArea id="recipe-content" class="form-control" rows="5" @bind-Value="FormModel.Content" />
+                </div>
+
+                
+                <div class="mb-3">
+                    <label class="form-label">Billede</label>
+                    <InputFile class="form-control" accept="image/*" OnChange="HandleImageSelected" />
                 </div>
 
                 <button type="submit" class="btn btn-primary">Gem opskrift</button>
@@ -50,23 +62,25 @@
 </div>
 
 @code {
-    [CascadingParameter]
-    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
-
-    [SupplyParameterFromForm(FormName = "create-recipe")]
-    private CreateRecipeInput Model { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "CreateRecipe")]
+    private CreateRecipeFormModel FormModel { get; set; } = default!;
 
     private string? ErrorMessage;
+    private const long MaxImageSize = 10 * 1024 * 1024;
+    private byte[]? ImageBytes { get; set; }
+
 
     protected override void OnInitialized()
     {
-        Model ??= new();
+        FormModel ??= new();
     }
 
     private async Task HandleValidSubmit()
     {
-        var authState = AuthenticationStateTask is null ? null : await AuthenticationStateTask;
-        var userId = authState?.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        ErrorMessage = null;
+
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
         if (string.IsNullOrWhiteSpace(userId))
         {
@@ -76,20 +90,47 @@
 
         var recipe = new RecipeModel
         {
-            Title = Model.Title.Trim(),
-            Author = Model.Author.Trim(),
-            Content = Model.Content.Trim(),
-            Difficulty = Model.Difficulty,
+            Title = FormModel.Title.Trim(),
+            Author = FormModel.Author.Trim(),
+            Content = FormModel.Content.Trim(),
+            Difficulty = FormModel.Difficulty,
             CreatedAt = DateTime.UtcNow,
-            ApplicationUserID = userId
+            ApplicationUserID = userId,
+            Image = ImageBytes
         };
 
-        await RecipeRepository.AddRecipeAsync(recipe);
-
-        NavigationManager.NavigateTo("/recipe", forceLoad: true);
+        try
+        {
+            await RecipeRepository.AddRecipeAsync(recipe);
+            FormModel = new();
+            ImageBytes = null;
+            NavigationManager.NavigateTo("/recipe", forceLoad: true);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Kunne ikke gemme opskriften: {ex.Message}";
+        }
     }
 
-    private sealed class CreateRecipeInput
+    private async Task HandleImageSelected(InputFileChangeEventArgs e) // Håndterer billedvalg og konverterer det til byte-array som kan gemmes i databasen
+    {
+        ErrorMessage = null;
+
+        try
+        {
+            await using var stream = e.File.OpenReadStream(MaxImageSize); // Begrænser filstørrelsen til 10 MB
+            using var memoryStream = new MemoryStream(); // Opretter en MemoryStream til at gemme billeddataene
+            await stream.CopyToAsync(memoryStream); // Kopierer billeddataene til MemoryStream
+            ImageBytes = memoryStream.ToArray(); // Konverterer MemoryStream til byte-array
+        }
+        catch (Exception ex)
+        {
+            ImageBytes = null;
+            ErrorMessage = $"Kunne ikke læse billedet: {ex.Message}";
+        }
+    }
+
+    private sealed class CreateRecipeFormModel
     {
         [System.ComponentModel.DataAnnotations.Required]
         public string Title { get; set; } = string.Empty;
