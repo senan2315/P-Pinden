@@ -4,11 +4,13 @@ namespace PaaPinden.Persistence
 {
     public interface IPostRepository
     {
-        public Task<Post?> GetPostByIdAsync(int id);
-        public Task<List<Post>> GetAllPostsAsync();
-        public Task<List<Post>> GetPostsByUserIdAsync(string userId);
-        public Task AddPostAsync(Post post);
-        public Task UpdatePostAsync(Post post);
-        public Task DeletePostAsync(Post post);
+        Task<Post?> GetPostByIdAsync(int id);
+        Task<List<Post>> GetAllPostsAsync();
+        Task<List<Post>> GetPostsByUserIdAsync(string userId);
+        Task AddPostAsync(Post post);
+        Task UpdatePostAsync(Post post);
+        Task DeletePostAsync(Post post);
+        Task ToggleLikeAsync(int postId);
+        Task AddCommentAsync(int postId, string content);
     }
 }

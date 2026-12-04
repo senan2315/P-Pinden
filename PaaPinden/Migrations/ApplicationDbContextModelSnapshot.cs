@@ -51,13 +51,6 @@ namespace PaaPinden.Migrations
                     b.HasData(
                         new
                         {
-                            Id = "d5e8b2a1-9c74-4e0b-8d36-5c2a1f7e9b40",
-                            ConcurrencyStamp = "e6c19d42-5a70-4b83-9e21-7d04a6f8c351",
-                            Name = "admin",
-                            NormalizedName = "ADMIN"
-                        },
-                        new
-                        {
                             Id = "a4f7c2d9-8b51-4e6a-9c30-2d7e5f1b8a64",
                             ConcurrencyStamp = "b3e58a91-6d42-4c70-8f25-9a1d7e6c304b",
                             Name = "user",
@@ -442,16 +435,6 @@ namespace PaaPinden.Migrations
                     b.HasIndex("ApplicationUserID");
 
                     b.ToTable("_posts");
-
-                    b.HasData(
-                        new
-                        {
-                            PostID = 1,
-                            Author = "Admin",
-                            Content = "Dette er den første post på PaaPinden. Vi håber, du vil nyde at dele dine strikkeoplevelser her!",
-                            CreatedAt = new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
-                            Title = "Velkommen til PaaPinden!"
-                        });
                 });
 
             modelBuilder.Entity("PaaPinden.Models.Recipe", b =>

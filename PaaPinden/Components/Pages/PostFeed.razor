@@ -1,0 +1,347 @@
+﻿@inject IPostRepository PostRepository
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+@inject IJSRuntime JS
+@using PaaPinden.Helpers
+
+<div class="feed-overlay" @onclick="CloseAsync">
+    <section class="feed-window" role="dialog" aria-modal="true" aria-label="Opslag" @onclick:stopPropagation="true" @onkeydown="HandleKeyDown">
+        <header class="feed-header">
+            <h4 class="mb-0">Opslag</h4>
+            <button type="button" class="btn btn-outline-secondary" @onclick="CloseAsync" disabled="@isBusy" aria-label="Luk opslag">Luk ×</button>
+        </header>
+        @if (errorMessage != null)
+        {
+            <div class="alert alert-danger m-2" role="alert">@errorMessage</div>
+        }
+        <div class="feed-scroll" @ref="scrollContainer" tabindex="0">
+            @if (Posts.Count == 0)
+            {
+                <p class="p-3">Der er ikke flere opslag.</p>
+            }
+            @foreach (var post in Posts)
+            {
+                var image = PostImage.GetImageSource(post.Image);
+                var author = GetAuthor(post);
+                var avatar = PostImage.GetImageSource(post.ApplicationUser?.ProfilePicture);
+                var isOwnPost = currentUserId != null && post.ApplicationUserID == currentUserId;
+                var isLiked = currentUserId != null && post.Likes.Any(l => l.ApplicationUserID == currentUserId);
+                <article class="feed-post" id="feed-post-@post.PostID" @key="post.PostID">
+                    <div class="d-flex justify-content-between align-items-center gap-2 p-3">
+                        <div class="d-flex align-items-center gap-2">
+                            @if (!string.IsNullOrEmpty(avatar))
+                            {
+                                <img class="feed-avatar" src="@avatar" alt="" />
+                            }
+                            else
+                            {
+                                <div class="feed-avatar feed-avatar-placeholder">@author.Substring(0, 1).ToUpper()</div>
+                            }
+                            <div>
+                                @if (post.ApplicationUserID != null)
+                                {
+                                    <a class="feed-author" href="/profile/@post.ApplicationUserID">@author</a>
+                                }
+                                else
+                                {
+                                    <strong>@author</strong>
+                                }
+                                <small class="d-block text-muted">@post.CreatedAt.ToString("dd-MM-yyyy")</small>
+                            </div>
+                        </div>
+                        @if (isOwnPost)
+                        {
+                            <div class="d-flex gap-1 flex-wrap">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => OpenEdit(post)">Rediger</button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" disabled="@isBusy" @onclick="() => ConfirmDelete(post.PostID)">Slet</button>
+                            </div>
+                        }
+                    </div>
+
+                    @if (deletePostId == post.PostID)
+                    {
+                        <div class="alert alert-warning mx-3">
+                            Vil du slette opslaget og dets likes og kommentarer permanent?
+                            <div class="mt-2 d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-danger" disabled="@isBusy" @onclick="() => DeleteAsync(post)">Ja, slet</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => deletePostId = null">Annuller</button>
+                            </div>
+                        </div>
+                    }
+                    @if (editingPostId == post.PostID)
+                    {
+                        <div class="p-3 border-top">
+                            <label class="form-label">Titel</label>
+                            <input class="form-control mb-2" @bind="editTitle" disabled="@isBusy" />
+                            <label class="form-label">Indhold</label>
+                            <textarea class="form-control mb-2" rows="4" @bind="editContent" disabled="@isBusy"></textarea>
+                            <label class="form-label">Skift billede</label>
+                            <InputFile class="form-control mb-2" accept="image/jpeg,image/png,image/gif,image/webp" OnChange="HandleImageSelected" disabled="@isBusy" />
+                            @{
+                                var preview = PostImage.GetImageSource(editImage);
+                            }
+                            @if (!string.IsNullOrEmpty(preview))
+                            {
+                                <img class="edit-preview mb-2" src="@preview" alt="Forhåndsvisning" />
+                                <button class="btn btn-sm btn-outline-secondary d-block mb-2" disabled="@isBusy" @onclick="RemoveImage">Fjern billede</button>
+                            }
+                            <button type="button" class="btn btn-primary" disabled="@(isBusy || imageError)" @onclick="() => SaveEditAsync(post)">Gem ændringer</button>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@isBusy" @onclick="CloseEdit">Annuller</button>
+                        </div>
+                    }
+                    else
+                    {
+                        @if (!string.IsNullOrEmpty(image))
+                        {
+                            <img class="feed-image" src="@image" alt="@post.Title" />
+                        }
+                        <div class="p-3">
+                            <div class="d-flex align-items-center gap-3 mb-2">
+                                <button type="button" class="btn feed-like @(isLiked ? "liked" : "")" disabled="@(currentUserId == null || isBusy)" aria-pressed="@(isLiked ? "true" : "false")" @onclick="() => ToggleLikeAsync(post)">@(isLiked ? "♥" : "♡") @post.Likes.Count</button>
+                                <span class="text-muted">@post.Comments.Count kommentarer</span>
+                            </div>
+                            <h5>@post.Title</h5>
+                            <p class="feed-content">@post.Content</p>
+                            <div class="feed-comments border-top pt-3">
+                                @foreach (var comment in post.Comments.OrderBy(c => c.CreatedAt))
+                                {
+                                    <div class="mb-2" @key="comment.CommentID">
+                                        <a class="feed-author" href="/profile/@comment.ApplicationUserID">@GetCommentAuthor(comment)</a>
+                                        <span class="text-muted small ms-1">@comment.CreatedAt.ToString("dd-MM-yyyy")</span>
+                                        <div class="feed-content">@comment.Content</div>
+                                    </div>
+                                }
+                                @if (currentUserId != null)
+                                {
+                                    <div class="d-flex gap-2 mt-3">
+                                        <input class="form-control" placeholder="Skriv en kommentar..." maxlength="1000" @bind="commentTexts[post.PostID]" @bind:event="oninput" disabled="@isBusy" />
+                                        <button type="button" class="btn btn-primary" disabled="@(isBusy || string.IsNullOrWhiteSpace(commentTexts[post.PostID]))" @onclick="() => AddCommentAsync(post)">Send</button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <a href="/Account/Login">Log ind for at like og kommentere.</a>
+                                }
+                            </div>
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter] public List<Post> Posts { get; set; } = new();
+    [Parameter] public int SelectedPostId { get; set; }
+    [Parameter] public bool StartEditing { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference scrollContainer;
+    private string? currentUserId;
+    private string? errorMessage;
+    private bool isBusy;
+    private int? editingPostId;
+    private int? deletePostId;
+    private string editTitle = "";
+    private string editContent = "";
+    private byte[]? editImage;
+    private bool imageError;
+    private Dictionary<int, string> commentTexts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (var post in Posts) commentTexts[post.PostID] = "";
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+            currentUserId = UserManager.GetUserId(authState.User);
+
+        if (StartEditing)
+        {
+            var post = Posts.FirstOrDefault(p => p.PostID == SelectedPostId);
+            if (post != null && OwnsPost(post))
+                OpenEdit(post);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await JS.InvokeVoidAsync("scrollToPost", scrollContainer, SelectedPostId);
+    }
+
+    private async Task CloseAsync()
+    {
+        if (!isBusy) await OnClose.InvokeAsync();
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await CloseAsync();
+    }
+
+    private static string GetAuthor(Post post)
+    {
+        if (post.ApplicationUser == null)
+            return string.IsNullOrWhiteSpace(post.Author) ? "Intet navn endnu" : post.Author;
+        return string.IsNullOrWhiteSpace(post.ApplicationUser.DisplayName)
+            ? "Intet navn endnu" : post.ApplicationUser.DisplayName;
+    }
+
+    private static string GetCommentAuthor(Comment comment)
+    {
+        var name = comment.ApplicationUser?.DisplayName;
+        return string.IsNullOrWhiteSpace(name) ? "Intet navn endnu" : name;
+    }
+
+    private bool OwnsPost(Post post) => currentUserId != null && post.ApplicationUserID == currentUserId;
+
+    private async Task ReloadPostAsync(int id)
+    {
+        var updatedPost = await PostRepository.GetPostByIdAsync(id);
+        var index = Posts.FindIndex(p => p.PostID == id);
+        if (index < 0) return;
+        if (updatedPost == null) Posts.RemoveAt(index);
+        else Posts[index] = updatedPost;
+    }
+
+    private async Task ToggleLikeAsync(Post post)
+    {
+        if (currentUserId == null || isBusy) return;
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await PostRepository.ToggleLikeAsync(post.PostID);
+            await ReloadPostAsync(post.PostID);
+        }
+        catch (Exception)
+        {
+            errorMessage = "Likets status kunne ikke opdateres. Prøv igen.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private async Task AddCommentAsync(Post post)
+    {
+        if (currentUserId == null || isBusy || string.IsNullOrWhiteSpace(commentTexts[post.PostID])) return;
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await PostRepository.AddCommentAsync(post.PostID, commentTexts[post.PostID]);
+            commentTexts[post.PostID] = "";
+            await ReloadPostAsync(post.PostID);
+        }
+        catch (Exception)
+        {
+            errorMessage = "Kommentaren kunne ikke oprettes.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private void OpenEdit(Post post)
+    {
+        if (!OwnsPost(post) || isBusy) return;
+        deletePostId = null;
+        editingPostId = post.PostID;
+        editTitle = post.Title;
+        editContent = post.Content;
+        editImage = post.Image;
+        imageError = false;
+        errorMessage = null;
+    }
+
+    private void CloseEdit()
+    {
+        editingPostId = null;
+        editImage = null;
+        imageError = false;
+        errorMessage = null;
+    }
+
+    private void RemoveImage()
+    {
+        editImage = null;
+        imageError = false;
+        errorMessage = null;
+    }
+
+    private async Task HandleImageSelected(InputFileChangeEventArgs e)
+    {
+        if (isBusy || editingPostId == null) return;
+        isBusy = true;
+        imageError = false;
+        errorMessage = null;
+        try
+        {
+            using var stream = e.File.OpenReadStream(10 * 1024 * 1024);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var image = memory.ToArray();
+            if (PostImage.GetImageSource(image) == "")
+                throw new InvalidOperationException("Ugyldigt billede.");
+            editImage = image;
+        }
+        catch (Exception)
+        {
+            imageError = true;
+            errorMessage = "Vælg et JPG-, PNG-, GIF- eller WebP-billede på maks. 10 MB.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private async Task SaveEditAsync(Post post)
+    {
+        if (!OwnsPost(post) || isBusy || imageError || editingPostId != post.PostID) return;
+        if (string.IsNullOrWhiteSpace(editTitle) || string.IsNullOrWhiteSpace(editContent))
+        {
+            errorMessage = "Titel og indhold skal udfyldes.";
+            return;
+        }
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await PostRepository.UpdatePostAsync(new Post
+            {
+                PostID = post.PostID,
+                Title = editTitle,
+                Content = editContent,
+                Image = editImage
+            });
+            await ReloadPostAsync(post.PostID);
+            CloseEdit();
+        }
+        catch (Exception)
+        {
+            errorMessage = "Opslaget kunne ikke gemmes.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private void ConfirmDelete(int id)
+    {
+        CloseEdit();
+        deletePostId = id;
+    }
+
+    private async Task DeleteAsync(Post post)
+    {
+        if (!OwnsPost(post) || isBusy || deletePostId != post.PostID) return;
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await PostRepository.DeletePostAsync(post);
+            Posts.Remove(post);
+            commentTexts.Remove(post.PostID);
+            deletePostId = null;
+        }
+        catch (Exception)
+        {
+            errorMessage = "Opslaget kunne ikke slettes.";
+        }
+        finally { isBusy = false; }
+    }
+}

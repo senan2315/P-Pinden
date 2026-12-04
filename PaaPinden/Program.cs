@@ -11,7 +11,7 @@ namespace PaaPinden
 {
     public class Program
     {
-        public static async Task Main(string[] args)
+        public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
@@ -30,10 +30,10 @@ namespace PaaPinden
 
 
             builder.Services.AddAuthentication(options =>
-                {
-                    options.DefaultScheme = IdentityConstants.ApplicationScheme;
-                    options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
-                })
+            {
+                options.DefaultScheme = IdentityConstants.ApplicationScheme;
+                options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+            })
                 .AddIdentityCookies();
             builder.Services.AddAuthorization();
             builder.Services.AddServerSideBlazor()
@@ -47,10 +47,10 @@ namespace PaaPinden
             builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
             builder.Services.AddIdentityCore<ApplicationUser>(options =>
-                {
-                    options.SignIn.RequireConfirmedAccount = true;
-                    options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
-                })
+            {
+                options.SignIn.RequireConfirmedAccount = true;
+                options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
+            })
                 .AddRoles<IdentityRole>()
                 .AddEntityFrameworkStores<ApplicationDbContext>()
                 .AddSignInManager()
@@ -59,12 +59,6 @@ namespace PaaPinden
             builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
             var app = builder.Build();
-
-            if (app.Environment.IsDevelopment())
-            {
-                await using var scope = app.Services.CreateAsyncScope();
-                await AdminAccountSeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
-            }
 
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())
