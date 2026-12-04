@@ -23,15 +23,7 @@ namespace PaaPinden.Data
         {
             base.OnModelCreating(modelBuilder);
 
-            // Identity roller for admin og almindelig bruger
-            var admin = new IdentityRole
-            {
-                Id = "d5e8b2a1-9c74-4e0b-8d36-5c2a1f7e9b40",
-                Name = "admin",
-                NormalizedName = "ADMIN",
-                ConcurrencyStamp = "e6c19d42-5a70-4b83-9e21-7d04a6f8c351" 
-            };
-
+            // Identity rolle for almindelige brugere
             var user = new IdentityRole
             {
                 Id = "a4f7c2d9-8b51-4e6a-9c30-2d7e5f1b8a64",
@@ -40,7 +32,7 @@ namespace PaaPinden.Data
                 ConcurrencyStamp = "b3e58a91-6d42-4c70-8f25-9a1d7e6c304b"
             };
 
-            modelBuilder.Entity<IdentityRole>().HasData(admin, user);
+            modelBuilder.Entity<IdentityRole>().HasData(user);
 
             modelBuilder.Entity<Like>() // sørger for at en bruger kun kan like den samme post én gang
                 .HasIndex(l => new { l.ApplicationUserID, l.PostID })
@@ -67,7 +59,7 @@ namespace PaaPinden.Data
                     "CK_Comment_PostOrRecipe",
                     "(PostID IS NOT NULL AND RecipeID IS NULL) OR " + "(PostID IS NULL AND RecipeID IS NOT NULL)"
                     ));
-            
+
             modelBuilder.Entity<Follow>() // sørger for at en bruger ikke kan følge sig selv
                 .ToTable(t => t.HasCheckConstraint(
                     "CK_Follow_NotSelf", "FollowerID <> FollowingID"
@@ -76,19 +68,19 @@ namespace PaaPinden.Data
 
             modelBuilder.Entity<Post>()
                 .HasMany(p => p.Comments)
-                .WithOne(c => c.Post) 
+                .WithOne(c => c.Post)
                 .HasForeignKey(c => c.PostID)
-                .OnDelete(DeleteBehavior.NoAction); 
-
-                modelBuilder.Entity<Post>()
-                .HasOne(p => p.ApplicationUser)
-                .WithMany(u => u.Posts)
-                .HasForeignKey(p => p.ApplicationUserID)
                 .OnDelete(DeleteBehavior.NoAction);
-          
+
+            modelBuilder.Entity<Post>()
+            .HasOne(p => p.ApplicationUser)
+            .WithMany(u => u.Posts)
+            .HasForeignKey(p => p.ApplicationUserID)
+            .OnDelete(DeleteBehavior.NoAction);
+
             modelBuilder.Entity<Recipe>()
-               .HasMany(r => r.Comments) 
-               .WithOne(c => c.Recipe) 
+               .HasMany(r => r.Comments)
+               .WithOne(c => c.Recipe)
                .HasForeignKey(c => c.RecipeID)
                .OnDelete(DeleteBehavior.NoAction);
 
@@ -112,19 +104,19 @@ namespace PaaPinden.Data
 
             modelBuilder.Entity<Like>()
                 .HasOne(l => l.Post)
-                .WithMany(p => p.Likes) 
+                .WithMany(p => p.Likes)
                 .HasForeignKey(l => l.PostID)
                 .OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<Like>()
-                .HasOne(l => l.Recipe) 
-                .WithMany(r => r.Likes) 
+                .HasOne(l => l.Recipe)
+                .WithMany(r => r.Likes)
                 .HasForeignKey(l => l.RecipeID)
                 .OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<Like>()
                 .HasOne(l => l.ApplicationUser)
-                .WithMany(u => u.Likes) 
+                .WithMany(u => u.Likes)
                 .HasForeignKey(l => l.ApplicationUserID)
                 .OnDelete(DeleteBehavior.NoAction);
 
@@ -135,7 +127,7 @@ namespace PaaPinden.Data
                 .OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<Follow>()
-                .HasOne(f => f.Follower) 
+                .HasOne(f => f.Follower)
                 .WithMany(u => u.Following)
                 .HasForeignKey(f => f.FollowerID)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -146,15 +138,6 @@ namespace PaaPinden.Data
                 .HasForeignKey(f => f.FollowingID)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity<Post>().HasData(
-                new Post
-                {
-                    Author = "Admin",
-                    PostID = 1,
-                    Title = "Velkommen til PaaPinden!",
-                    Content = "Dette er den første post på PaaPinden. Vi håber, du vil nyde at dele dine strikkeoplevelser her!",
-                }
-            );
         }
 
     }

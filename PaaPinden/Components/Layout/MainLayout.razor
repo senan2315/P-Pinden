@@ -1,4 +1,7 @@
 ﻿@inherits LayoutComponentBase
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IProfileRepository ProfileRepository
+@inject UserManager<ApplicationUser> UserManager
 
 <div class="page">
     <div class="sidebar">
@@ -10,11 +13,18 @@
         <div class="top-row px-4">
             <AuthorizeView>
                 <Authorized>
-                    <span class="top-row-name">@context.User.Identity?.Name</span>
+                    <span class="top-row-name">@displayName</span>
 
                     <NavLink href="profile">
                         <div class="profile-picture">
-                            Profilbillede
+                            @if (!string.IsNullOrEmpty(profileImage))
+                            {
+                                <img src="@profileImage" alt="Profilbillede" />
+                            }
+                            else
+                            {
+                                <span>Profilbillede</span>
+                            }
                         </div>
                     </NavLink>
 
@@ -47,3 +57,27 @@
         </article>
     </main>
 </div>
+
+@code {
+    private string displayName = "Intet navn endnu";
+    private string profileImage = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var authState = await AuthenticationStateProvider
+            .GetAuthenticationStateAsync();
+
+        var userId = UserManager.GetUserId(authState.User);
+
+        if (userId == null) return;
+
+        var profile = await ProfileRepository
+            .GetProfileByIdAsync(userId);
+
+        displayName = string.IsNullOrWhiteSpace(profile?.DisplayName)
+            ? "Intet navn endnu"
+            : profile.DisplayName;
+
+        profileImage = PostImage.GetImageSource(profile?.ProfilePicture);
+    }
+}

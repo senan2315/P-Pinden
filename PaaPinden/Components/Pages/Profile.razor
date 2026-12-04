@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 
 @inject IProfileRepository ProfileRepository
+@inject NavigationManager NavigationManager
 @inject IFollowRepository FollowRepository
 
 @inject IPostRepository PostRepository
@@ -380,11 +381,18 @@ else
                 Bio = bioText,
                 ProfilePicture = selectedImage ?? editedProfile.ProfilePicture
             };
+            var nameChanged = editedProfile.DisplayName != updatedProfile.DisplayName;
+            var imageChanged = selectedImage != null;
             await ProfileRepository.UpdateProfileAsync(updatedProfile);
             editedProfile.DisplayName = updatedProfile.DisplayName;
             editedProfile.Bio = updatedProfile.Bio;
             editedProfile.ProfilePicture = updatedProfile.ProfilePicture;
             if (profile == editedProfile) CloseEditProfile();
+            // Headeren er statisk SSR og skal genindlæses ved navneændring.
+            if (nameChanged || imageChanged)
+            {
+                NavigationManager.Refresh(forceReload: true);
+            }
         }
         catch (Exception)
         {

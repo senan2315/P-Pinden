@@ -1,5 +1,9 @@
 ﻿@page "/"
-@inject IPostRepository PostRepository //Dette bruges til at hente alle posts fra databasen
+@rendermode InteractiveServer
+@inject IPostRepository PostRepository
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+@using PaaPinden.Helpers
 
 <PageTitle>Forside | På Pinden</PageTitle>
 
@@ -24,9 +28,11 @@
             </p>
         </div>
 
-        <a href="/createpost" class="btn btn-primary">
-            + Opret opslag
-        </a>
+        <AuthorizeView>
+            <Authorized>
+                <a href="/createpost" class="btn btn-primary">+ Opret opslag</a>
+            </Authorized>
+        </AuthorizeView>
 
     </div>
 
@@ -77,7 +83,20 @@
     <!-- Feed -->
     <h4 class="mb-3">Seneste opslag</h4>
 
-    @if (!VisiblePosts.Any()) //Hvis der ikke er nogle posts at vise, vises denne besked
+    @if (actionError != null)
+    {
+        <div class="alert alert-danger" role="alert">@actionError</div>
+    }
+
+    @if (isLoading)
+    {
+        <p>Henter opslag...</p>
+    }
+    else if (errorMessage != null)
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+    else if (!VisiblePosts.Any()) //Hvis der ikke er nogle posts at vise, vises denne besked
     {
         <div class="text-center py-5">
             <h5>Ingen opslag fundet</h5>
@@ -92,11 +111,11 @@
 
             @foreach (var post in VisiblePosts) //Går igennem alle posts og viser dem i feedet
             {
-                var imageSource = GetImageSource(post.Image);
+                var imageSource = PostImage.GetImageSource(post.Image);
 
                 <div class="col">
 
-                    <article class="post-card">
+                    <article class="post-card" role="button" tabindex="0" @onclick="() => OpenFeed(post.PostID)" @onkeydown="e => OpenWithKeyboard(e, post.PostID)">
 
                         <!-- Opslagsbillede -->
                         <div class="post-image @GetBackgroundClass(post)">
@@ -118,7 +137,7 @@
                             </h5>
 
                             <p class="post-author">
-                                Af @post.Author
+                                Af @GetAuthor(post)
                             </p>
 
                             <p class="post-description">
@@ -132,7 +151,7 @@
                                 </span>
 
                                 <span class="post-likes">
-                                    ♥ @post.Likes.Count
+                                    ♥ @post.Likes.Count · @post.Comments.Count kommentarer
                                 </span>
 
                             </div>
@@ -140,6 +159,37 @@
                         </div>
 
                     </article>
+
+                    @if (OwnsPost(post))
+                    {
+                        <div class="d-flex gap-2 mt-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary flex-fill"
+                                    disabled="@isDeleting" @onclick="() => OpenFeed(post.PostID, true)">
+                                Rediger
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger flex-fill"
+                                    disabled="@isDeleting" @onclick="() => ConfirmDelete(post.PostID)">
+                                Slet
+                            </button>
+                        </div>
+
+                        @if (deletePostId == post.PostID)
+                        {
+                            <div class="alert alert-warning mt-2 mb-0">
+                                Vil du slette opslaget og dets likes og kommentarer permanent?
+                                <div class="d-flex gap-2 mt-2 flex-wrap">
+                                    <button type="button" class="btn btn-sm btn-danger"
+                                            disabled="@isDeleting" @onclick="() => DeletePostAsync(post)">
+                                        Ja, slet
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            disabled="@isDeleting" @onclick="() => deletePostId = null">
+                                        Annuller
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }
 
                 </div>
             }
@@ -149,125 +199,12 @@
 
 </div>
 
-<style>
-    /* Firkantede opslag */
-    .post-card {
-        width: 100%;
-        aspect-ratio: 1 / 1;
-        background: white;
-        border: 1px solid #e5e5e5;
-        border-radius: 14px;
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-        transition: transform 0.2s, box-shadow 0.2s;
-    }
+@if (showPostFeed)
+{
+    <PostFeed Posts="feedPosts" SelectedPostId="selectedPostId" StartEditing="startEditing" OnClose="CloseFeedAsync" />
+}
 
-        .post-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
-        }
 
-    /* Billedeområde */
-    .post-image {
-        height: 55%;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: #5d4636;
-        font-size: 18px;
-        font-weight: 600;
-    }
-
-    .yarn-cream {
-        background: linear-gradient(135deg, #e8d9c5, #c5a98c);
-    }
-
-    .yarn-pink {
-        background: linear-gradient(135deg, #f2d6dc, #dba8b5);
-    }
-
-    .yarn-green {
-        background: linear-gradient(135deg, #d9e8d2, #a8c5a0);
-    }
-
-    .yarn-blue {
-        background: linear-gradient(135deg, #d9e7ef, #a2bfce);
-    }
-
-    /* Information */
-    .post-info {
-        padding: 12px;
-        flex: 1;
-        min-height: 0;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .post-title {
-        font-size: 15px;
-        font-weight: 600;
-        margin-bottom: 4px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .post-author {
-        font-size: 12px;
-        color: #888;
-        margin-bottom: 6px;
-    }
-
-    .post-description {
-        font-size: 12px;
-        color: #555;
-        overflow: hidden;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-    }
-
-    /* Dato og likes */
-    .post-footer {
-        margin-top: auto;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 5px;
-        font-size: 12px;
-    }
-
-    .post-date {
-        color: #888;
-    }
-
-    .post-likes {
-        color: #d9536f;
-        font-weight: 600;
-        white-space: nowrap;
-    }
-
-    /* Mindre tekst på mobil */
-    @@media (max-width: 576px) {
-        .post-info {
-            padding: 8px;
-        }
-
-        .post-title {
-            font-size: 13px;
-        }
-
-        .post-description {
-            font-size: 11px;
-        }
-
-        .post-image {
-            font-size: 14px;
-        }
-    }
-</style>
 
 @code {
 
@@ -282,12 +219,112 @@
     public string? Sort { get; set; }
 
     private List<Post> Posts = new();
+    private List<Post> feedPosts = new();
+    private bool showPostFeed;
+    private bool isLoading = true;
+    private int selectedPostId;
+    private string? errorMessage;
+    private string? currentUserId;
+    private bool startEditing;
+    private bool isDeleting;
+    private int? deletePostId;
+    private string? actionError;
 
     protected override async Task OnInitializedAsync()
     {
-        Posts = await PostRepository.GetAllPostsAsync();
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+            currentUserId = UserManager.GetUserId(authState.User);
+
+        await LoadPostsAsync();
     }
 
+    private async Task LoadPostsAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            Posts = await PostRepository.GetAllPostsAsync();
+        }
+        catch (Exception)
+        {
+            errorMessage = "Opslagene kunne ikke indlæses.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private bool OwnsPost(Post post)
+    {
+        return currentUserId != null && post.ApplicationUserID == currentUserId;
+    }
+
+    private void OpenFeed(int postId, bool edit = false)
+    {
+        if (isDeleting) return;
+
+        feedPosts = VisiblePosts.ToList();
+        var post = feedPosts.FirstOrDefault(p => p.PostID == postId);
+        if (post == null || (edit && !OwnsPost(post))) return;
+
+        deletePostId = null;
+        actionError = null;
+        selectedPostId = postId;
+        startEditing = edit;
+        showPostFeed = true;
+    }
+
+    private void ConfirmDelete(int postId)
+    {
+        if (isDeleting) return;
+        actionError = null;
+        deletePostId = postId;
+    }
+
+    private async Task DeletePostAsync(Post post)
+    {
+        if (!OwnsPost(post) || isDeleting || deletePostId != post.PostID) return;
+
+        isDeleting = true;
+        actionError = null;
+        try
+        {
+            await PostRepository.DeletePostAsync(post);
+            Posts.Remove(post);
+            deletePostId = null;
+        }
+        catch (Exception)
+        {
+            actionError = "Opslaget kunne ikke slettes.";
+        }
+        finally
+        {
+            isDeleting = false;
+        }
+    }
+
+    private void OpenWithKeyboard(KeyboardEventArgs e, int postId)
+    {
+        if (e.Key == "Enter" || e.Key == " ") OpenFeed(postId);
+    }
+
+    private async Task CloseFeedAsync()
+    {
+        showPostFeed = false;
+        startEditing = false;
+        await LoadPostsAsync();
+    }
+
+    private static string GetAuthor(Post post)
+    {
+        if (post.ApplicationUser == null)
+            return string.IsNullOrWhiteSpace(post.Author) ? "Intet navn endnu" : post.Author;
+        return string.IsNullOrWhiteSpace(post.ApplicationUser.DisplayName)
+            ? "Intet navn endnu" : post.ApplicationUser.DisplayName;
+    }
 
     // Søgning og sortering
 
@@ -310,7 +347,7 @@
                         searchTerm,
                         StringComparison.OrdinalIgnoreCase)
                     ||
-                    post.Author.Contains(
+                    GetAuthor(post).Contains(
                         searchTerm,
                         StringComparison.OrdinalIgnoreCase)
                 );
@@ -319,13 +356,13 @@
             result = Sort switch
             {
                 "populaert" => result.OrderByDescending(
-                    post => post.Likes),
+                    post => post.Likes.Count).ThenByDescending(post => post.CreatedAt).ThenByDescending(post => post.PostID),
 
                 "aeldst" => result.OrderBy(
-                    post => post.CreatedAt),
+                    post => post.CreatedAt).ThenBy(post => post.PostID),
 
                 _ => result.OrderByDescending(
-                    post => post.CreatedAt)
+                    post => post.CreatedAt).ThenByDescending(post => post.PostID)
             };
 
             return result;
@@ -343,23 +380,7 @@
         };
     }
 
-    private static string GetImageSource(byte[]? image)
-    {
-        if (image == null || image.Length < 12)
-        {
-            return string.Empty;
-        }
 
-        string format;
-        if (image[0] == 255 && image[1] == 216 && image[2] == 255) format = "jpeg";
-        else if (image[0] == 137 && image[1] == 80 && image[2] == 78 && image[3] == 71) format = "png";
-        else if (image[0] == 71 && image[1] == 73 && image[2] == 70) format = "gif";
-        else if (image[0] == 82 && image[1] == 73 && image[2] == 70 && image[3] == 70
-            && image[8] == 87 && image[9] == 69 && image[10] == 66 && image[11] == 80) format = "webp";
-        else return string.Empty;
-
-        return $"data:image/{format};base64,{Convert.ToBase64String(image)}";
-    }
 }
 
 <style>

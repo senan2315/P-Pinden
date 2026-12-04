@@ -6,15 +6,15 @@
 
 @inject IPostRepository PostRepository
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IProfileRepository ProfileRepository
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager NavigationManager
+@using PaaPinden.Helpers
 
 <div class="card mt-3">
     <div class="card-body">
         <h4 class="card-title">Opret opslag</h4>
 
-        @if (!string.IsNullOrWhiteSpace(SuccessMessage))
-        {
-            <div class="alert alert-success">@SuccessMessage</div>
-        }
         @if (!string.IsNullOrWhiteSpace(ErrorMessage))
         {
             <div class="alert alert-danger">@ErrorMessage</div>
@@ -32,7 +32,7 @@
 
             <div class="mb-3">
                 <label class="form-label">Forfatter</label>
-                <InputText class="form-control" @bind-Value="FormModel.Author" />
+                <input class="form-control" value="@author" readonly />
             </div>
 
             <div class="mb-3">
@@ -42,10 +42,10 @@
 
             <div class="mb-3">
                 <label class="form-label">Billede</label>
-                <InputFile class="form-control" accept="image/*" OnChange="HandleImageSelected" />
+                <InputFile class="form-control" accept="image/jpeg,image/png,image/gif,image/webp" OnChange="HandleImageSelected" disabled="@isBusy" />
             </div>
 
-            <button type="submit" class="btn btn-primary">Gem opslag</button>
+            <button type="submit" class="btn btn-primary" disabled="@(isBusy || imageError || !isReady)">Gem opslag</button>
             <a class="btn btn-outline-secondary ms-2" href="@CancelUrl">Annuller</a>
         </EditForm>
     </div>
@@ -55,15 +55,26 @@
     [SupplyParameterFromForm(FormName = "CreatePost")]
     private CreatePostFormModel FormModel { get; set; } = default!;
 
-    private string? SuccessMessage { get; set; }
     private string? ErrorMessage { get; set; }
     private byte[]? ImageBytes { get; set; }
 
+    private string author = "Intet navn endnu";
+    private bool isBusy;
+    private bool isReady;
+    private bool imageError;
+
     private const long MaxImageSize = 10 * 1024 * 1024;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         FormModel ??= new();
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var userId = UserManager.GetUserId(authState.User);
+        if (userId == null) return;
+        var profile = await ProfileRepository.GetProfileByIdAsync(userId);
+        if (profile == null) return;
+        author = string.IsNullOrWhiteSpace(profile.DisplayName) ? "Intet navn endnu" : profile.DisplayName;
+        isReady = true;
     }
 
     [Parameter]
@@ -71,37 +82,41 @@
 
     private async Task HandleSubmitAsync()
     {
+        if (isBusy || imageError || !isReady) return;
+        isBusy = true;
         ErrorMessage = null;
-
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync(); // Henter brugerens ID fra claims
-        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value; // Henter brugerens ID fra claims
-
-        var post = new Post
-        {
-            Title = FormModel.Title.Trim(),
-            Author = FormModel.Author.Trim(),
-            Content = FormModel.Content.Trim(),
-            CreatedAt = DateTime.UtcNow,
-            ApplicationUserID = userId,
-            Image = ImageBytes,
-            Video = null
-        };
-
         try
         {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var userId = UserManager.GetUserId(authState.User);
+            if (userId == null) return;
+
+            var post = new Post
+            {
+                Title = FormModel.Title.Trim(),
+                Content = FormModel.Content.Trim(),
+                ApplicationUserID = userId,
+                Image = ImageBytes
+            };
             await PostRepository.AddPostAsync(post);
-            SuccessMessage = "Opslaget er gemt.";
-            FormModel = new();
-            ImageBytes = null;
+            NavigationManager.NavigateTo("/");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            ErrorMessage = $"Kunne ikke gemme: {ex.Message}";
+            ErrorMessage = "Opslaget kunne ikke gemmes.";
+        }
+        finally
+        {
+            isBusy = false;
         }
     }
 
     private async Task HandleImageSelected(InputFileChangeEventArgs e) // Håndterer billedvalg og konverterer det til byte-array som kan gemmes i databasen
     {
+        if (isBusy) return;
+        isBusy = true;
+        imageError = false;
+        ImageBytes = null;
         ErrorMessage = null;
 
         try
@@ -109,12 +124,20 @@
             await using var stream = e.File.OpenReadStream(MaxImageSize); // Begrænser filstørrelsen til 10 MB
             using var memoryStream = new MemoryStream(); // Opretter en MemoryStream til at gemme billeddataene
             await stream.CopyToAsync(memoryStream); // Kopierer billeddataene til MemoryStream
-            ImageBytes = memoryStream.ToArray(); // Konverterer MemoryStream til byte-array
+            var image = memoryStream.ToArray();
+            if (PostImage.GetImageSource(image) == "")
+                throw new InvalidOperationException("Ugyldigt billede.");
+            ImageBytes = image;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             ImageBytes = null;
-            ErrorMessage = $"Kunne ikke læse billedet: {ex.Message}";
+            imageError = true;
+            ErrorMessage = "Vælg et JPG-, PNG-, GIF- eller WebP-billede på maks. 10 MB.";
+        }
+        finally
+        {
+            isBusy = false;
         }
     }
 
@@ -122,9 +145,6 @@
     {
         [System.ComponentModel.DataAnnotations.Required]
         public string Title { get; set; } = string.Empty;
-
-        [System.ComponentModel.DataAnnotations.Required]
-        public string Author { get; set; } = string.Empty;
 
         [System.ComponentModel.DataAnnotations.Required]
         public string Content { get; set; } = string.Empty;
