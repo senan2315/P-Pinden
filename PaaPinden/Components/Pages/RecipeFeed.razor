@@ -1,0 +1,173 @@
+﻿@inject IRecipeRepository RecipeRepository
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+@inject IJSRuntime JS
+
+<div class="feed-overlay" @onclick="CloseAsync">
+    <section class="feed-window" role="dialog" aria-modal="true" aria-label="Opskrifter" @onclick:stopPropagation="true" @onkeydown="HandleKeyDown">
+        <header class="feed-header">
+            <h4 class="mb-0">Opskrifter</h4>
+            <button type="button" class="btn btn-outline-secondary" @onclick="CloseAsync" disabled="@isBusy" aria-label="Luk opskrifter">Luk ×</button>
+        </header>
+
+        @if (errorMessage != null)
+        {
+            <div class="alert alert-danger m-2" role="alert">@errorMessage</div>
+        }
+
+        <div class="feed-scroll" @ref="scrollContainer" tabindex="0">
+            @if (Recipes.Count == 0)
+            {
+                <p class="p-3">Der er ikke flere opskrifter.</p>
+            }
+
+            @foreach (var recipe in Recipes)
+            {
+                var image = PostImage.GetImageSource(recipe.Image);
+                var isLiked = currentUserId != null && recipe.Likes.Any(l => l.ApplicationUserID == currentUserId);
+
+                <article class="feed-post" id="feed-post-@recipe.RecipeID" @key="recipe.RecipeID">
+                    <div class="p-3">
+                        <small class="text-muted">Af @recipe.Author · @recipe.CreatedAt.ToString("dd-MM-yyyy")</small>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(image))
+                    {
+                        <img class="feed-image" src="@image" alt="@recipe.Title" />
+                    }
+
+                    <div class="p-3">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <button type="button" class="btn feed-like @(isLiked ? "liked" : "")"
+                                    disabled="@(currentUserId == null || isBusy)"
+                                    aria-pressed="@(isLiked ? "true" : "false")"
+                                    @onclick="() => ToggleLikeAsync(recipe)">
+                                @(isLiked ? "♥" : "♡") @recipe.Likes.Count
+                            </button>
+                            <span class="text-muted">@recipe.Comments.Count kommentarer</span>
+                            <span class="badge text-bg-secondary ms-auto">@recipe.Difficulty</span>
+                        </div>
+
+                        <h5>@recipe.Title</h5>
+                        <p class="feed-content">@recipe.Content</p>
+
+                        <div class="feed-comments border-top pt-3">
+                            @foreach (var comment in recipe.Comments.OrderBy(c => c.CreatedAt))
+                            {
+                                <div class="mb-2" @key="comment.CommentID">
+                                    <a class="feed-author" href="/profile/@comment.ApplicationUserID">@GetCommentAuthor(comment)</a>
+                                    <span class="text-muted small ms-1">@comment.CreatedAt.ToString("dd-MM-yyyy")</span>
+                                    <div class="feed-content">@comment.Content</div>
+                                </div>
+                            }
+
+                            @if (currentUserId != null)
+                            {
+                                <div class="d-flex gap-2 mt-3">
+                                    <input class="form-control" placeholder="Skriv en kommentar..." maxlength="1000"
+                                           @bind="commentTexts[recipe.RecipeID]" @bind:event="oninput" disabled="@isBusy" />
+                                    <button type="button" class="btn btn-primary"
+                                            disabled="@(isBusy || string.IsNullOrWhiteSpace(commentTexts[recipe.RecipeID]))"
+                                            @onclick="() => AddCommentAsync(recipe)">
+                                        Send
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <a href="/Account/Login">Log ind for at like og kommentere.</a>
+                            }
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter] public List<RecipeModel> Recipes { get; set; } = new();
+    [Parameter] public int SelectedRecipeId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference scrollContainer;
+    private string? currentUserId;
+    private string? errorMessage;
+    private bool isBusy;
+    private Dictionary<int, string> commentTexts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (var recipe in Recipes) commentTexts[recipe.RecipeID] = "";
+
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+            currentUserId = UserManager.GetUserId(authState.User);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await JS.InvokeVoidAsync("scrollToPost", scrollContainer, SelectedRecipeId);
+    }
+
+    private async Task CloseAsync()
+    {
+        if (!isBusy) await OnClose.InvokeAsync();
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await CloseAsync();
+    }
+
+    private static string GetCommentAuthor(Comment comment)
+    {
+        var name = comment.ApplicationUser?.DisplayName;
+        return string.IsNullOrWhiteSpace(name) ? "Intet navn endnu" : name;
+    }
+
+    private async Task ReloadRecipeAsync(int id)
+    {
+        var updated = await RecipeRepository.GetRecipeByIdAsync(id);
+        var index = Recipes.FindIndex(r => r.RecipeID == id);
+        if (index < 0) return;
+        if (updated == null) Recipes.RemoveAt(index);
+        else Recipes[index] = updated;
+    }
+
+    private async Task ToggleLikeAsync(RecipeModel recipe)
+    {
+        if (currentUserId == null || isBusy) return;
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await RecipeRepository.ToggleLikeAsync(recipe.RecipeID);
+            await ReloadRecipeAsync(recipe.RecipeID);
+        }
+        catch (Exception)
+        {
+            errorMessage = "Likets status kunne ikke opdateres. Prøv igen.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private async Task AddCommentAsync(RecipeModel recipe)
+    {
+        if (currentUserId == null || isBusy || string.IsNullOrWhiteSpace(commentTexts[recipe.RecipeID])) return;
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await RecipeRepository.AddCommentAsync(recipe.RecipeID, commentTexts[recipe.RecipeID]);
+            commentTexts[recipe.RecipeID] = "";
+            await ReloadRecipeAsync(recipe.RecipeID);
+        }
+        catch (Exception)
+        {
+            errorMessage = "Kommentaren kunne ikke oprettes.";
+        }
+        finally { isBusy = false; }
+    }
+}

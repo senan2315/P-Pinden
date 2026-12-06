@@ -2,6 +2,7 @@
 @inject IRecipeRepository RecipeRepository
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IProfileRepository ProfileRepository
 @rendermode InteractiveServer
 @attribute [Authorize]
 
@@ -10,10 +11,11 @@
 <PageTitle>Opret opskrift | På Pinden</PageTitle>
 
 <div class="container mt-4">
-    <h2 class="fw-bold mb-3">Opret opskrift</h2>
 
     <div class="card">
         <div class="card-body">
+            <h4 class="card-title">Opret opskrift</h4>
+
             @if (!string.IsNullOrWhiteSpace(ErrorMessage))
             {
                 <div class="alert alert-danger">@ErrorMessage</div>
@@ -31,7 +33,7 @@
 
                 <div class="mb-3">
                     <label for="recipe-author" class="form-label">Forfatter</label>
-                    <InputText id="recipe-author" class="form-control" @bind-Value="FormModel.Author" />
+                    <input id="recipe-author" class="form-control" value="@author" readonly />
                 </div>
 
                 <div class="mb-3">
@@ -68,11 +70,20 @@
     private string? ErrorMessage;
     private const long MaxImageSize = 10 * 1024 * 1024;
     private byte[]? ImageBytes { get; set; }
+    private string author = "Intet navn endnu";
 
-
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         FormModel ??= new();
+
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (userId == null) return;
+
+        var profile = await ProfileRepository.GetProfileByIdAsync(userId);
+        if (profile == null) return;
+
+        author = string.IsNullOrWhiteSpace(profile.DisplayName) ? "Intet navn endnu" : profile.DisplayName;
     }
 
     private async Task HandleValidSubmit()
@@ -91,7 +102,7 @@
         var recipe = new RecipeModel
         {
             Title = FormModel.Title.Trim(),
-            Author = FormModel.Author.Trim(),
+            Author = author,
             Content = FormModel.Content.Trim(),
             Difficulty = FormModel.Difficulty,
             CreatedAt = DateTime.UtcNow,
@@ -133,10 +144,7 @@
     private sealed class CreateRecipeFormModel
     {
         [System.ComponentModel.DataAnnotations.Required]
-        public string Title { get; set; } = string.Empty;
-
-        [System.ComponentModel.DataAnnotations.Required]
-        public string Author { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;     
 
         [System.ComponentModel.DataAnnotations.Required]
         public string Content { get; set; } = string.Empty;

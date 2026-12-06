@@ -49,25 +49,9 @@
                                 <small class="d-block text-muted">@post.CreatedAt.ToString("dd-MM-yyyy")</small>
                             </div>
                         </div>
-                        @if (isOwnPost)
-                        {
-                            <div class="d-flex gap-1 flex-wrap">
-                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => OpenEdit(post)">Rediger</button>
-                                <button type="button" class="btn btn-sm btn-outline-danger" disabled="@isBusy" @onclick="() => ConfirmDelete(post.PostID)">Slet</button>
-                            </div>
-                        }
+                      
                     </div>
-
-                    @if (deletePostId == post.PostID)
-                    {
-                        <div class="alert alert-warning mx-3">
-                            Vil du slette opslaget og dets likes og kommentarer permanent?
-                            <div class="mt-2 d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-danger" disabled="@isBusy" @onclick="() => DeleteAsync(post)">Ja, slet</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => deletePostId = null">Annuller</button>
-                            </div>
-                        </div>
-                    }
+                    
                     @if (editingPostId == post.PostID)
                     {
                         <div class="p-3 border-top">

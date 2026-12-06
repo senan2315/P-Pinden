@@ -128,9 +128,55 @@ else
                             <video class="post-media" src="@GetVideoSource(post.Video)" controls></video>
                         }
                         <div class="post-body">
-                            <h5>@post.Title</h5>
-                            <p class="post-content">@post.Content</p>
-                            <small>@post.CreatedAt.ToString("dd.MM.yyyy")</small>
+                            @if (editingPostId == post.PostID)
+                            {
+                                <label class="form-label">Titel</label>
+                                <input class="form-control mb-2" @bind="editTitle" disabled="@isBusy" />
+
+                                <label class="form-label">Indhold</label>
+                                <textarea class="form-control mb-2" rows="4" @bind="editContent" disabled="@isBusy"></textarea>
+
+                                <label class="form-label">Skift billede</label>
+                                <InputFile class="form-control mb-2" accept="image/jpeg,image/png,image/gif,image/webp"
+                                           OnChange="HandlePostImageSelected" disabled="@isBusy" />
+
+                                @if (editImage != null && GetImageSource(editImage) != "")
+                                {
+                                    <img class="mb-2" style="max-width:100%; max-height:200px;" src="@GetImageSource(editImage)" alt="Forhåndsvisning" />
+                                    <button class="btn btn-sm btn-outline-secondary d-block mb-2" disabled="@isBusy"
+                                            @onclick="() => editImage = null">
+                                        Fjern billede
+                                    </button>
+                                }
+
+                                <button class="btn btn-primary" disabled="@(isBusy || imageError)" @onclick="() => SavePostEditAsync(post)">Gem ændringer</button>
+                                <button class="btn btn-outline-secondary" disabled="@isBusy" @onclick="CloseEditPost">Annuller</button>
+                            }
+                            else
+                            {
+                                <h5>@post.Title</h5>
+                                <p class="post-content">@post.Content</p>
+                                <small>@post.CreatedAt.ToString("dd.MM.yyyy")</small>
+
+                                @if (isOwnProfile)
+                                {
+                                    @if (deletePostId == post.PostID)
+                                    {
+                                        <div class="mt-2">
+                                            <p class="mb-1">Slet opslaget og dets likes og kommentarer for altid?</p>
+                                            <button class="btn btn-sm btn-danger" disabled="@isBusy" @onclick="() => DeletePostAsync(post)">Ja, slet</button>
+                                            <button class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => deletePostId = null">Annuller</button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="mt-2 d-flex gap-2">
+                                            <button class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => OpenEditPost(post)">Rediger</button>
+                                            <button class="btn btn-sm btn-outline-danger" disabled="@isBusy" @onclick="() => { CloseEditPost(); deletePostId = post.PostID; }">Slet</button>
+                                        </div>
+                                    }
+                                }
+                            }
                         </div>
                     </div>
                 }
@@ -147,12 +193,67 @@ else
                 {
                     <div class="post">
                         <div class="post-body">
-                            <h5>@recipe.Title</h5>
-                            <p>@recipe.Difficulty</p>
-                            <p class="post-content">@recipe.Content</p>
-                            <small>@recipe.CreatedAt.ToString("dd.MM.yyyy")</small>
+                            @if (editingRecipeId == recipe.RecipeID)
+                            {
+                                <label class="form-label">Titel</label>
+                                <input class="form-control mb-2" @bind="editRecipeTitle" disabled="@isBusy" />
+
+                                <label class="form-label">Sværhedsgrad</label>
+                                <select class="form-select mb-2" @bind="editRecipeDifficulty" disabled="@isBusy">
+                                    @foreach (var level in Enum.GetValues<RecipeModel.DifficultyLevel>())
+                                    {
+                                        <option value="@level">@level</option>
+                                    }
+                                </select>
+
+                                <label class="form-label">Beskrivelse</label>
+                                <textarea class="form-control mb-2" rows="4" @bind="editRecipeContent" disabled="@isBusy"></textarea>
+
+                                <label class="form-label">Skift billede</label>
+                                <InputFile class="form-control mb-2" accept="image/jpeg,image/png,image/gif,image/webp"
+                                           OnChange="HandleRecipeImageSelected" disabled="@isBusy" />
+
+                                @if (editRecipeImage != null && GetImageSource(editRecipeImage) != "")
+                                {
+                                    <img class="mb-2" style="max-width:100%; max-height:200px;" src="@GetImageSource(editRecipeImage)" alt="Forhåndsvisning" />
+                                    <button class="btn btn-sm btn-outline-secondary d-block mb-2" disabled="@isBusy"
+                                            @onclick="() => editRecipeImage = null">
+                                        Fjern billede
+                                    </button>
+                                }
+
+                                <button class="btn btn-primary" disabled="@(isBusy || imageError)" @onclick="() => SaveRecipeEditAsync(recipe)">Gem ændringer</button>
+                                <button class="btn btn-outline-secondary" disabled="@isBusy" @onclick="CloseEditRecipe">Annuller</button>
+                            }
+                            else
+                            {
+                                <h5>@recipe.Title</h5>
+                                <p>@recipe.Difficulty</p>
+                                <p class="post-content">@recipe.Content</p>
+                                <small>@recipe.CreatedAt.ToString("dd.MM.yyyy")</small>
+
+                                @if (isOwnProfile)
+                                {
+                                    @if (deleteRecipeId == recipe.RecipeID)
+                                    {
+                                        <div class="mt-2">
+                                            <p class="mb-1">Slet opskriften og dens likes og kommentarer for altid?</p>
+                                            <button class="btn btn-sm btn-danger" disabled="@isBusy" @onclick="() => DeleteRecipeAsync(recipe)">Ja, slet</button>
+                                            <button class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => deleteRecipeId = null">Annuller</button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="mt-2 d-flex gap-2">
+                                            <button class="btn btn-sm btn-outline-secondary" disabled="@isBusy" @onclick="() => OpenEditRecipe(recipe)">Rediger</button>
+                                            <button class="btn btn-sm btn-outline-danger" disabled="@isBusy" @onclick="() => { CloseEditRecipe(); deleteRecipeId = recipe.RecipeID; }">Slet</button>
+                                        </div>
+                                    }
+                                }
+                            }
+                        </div>                          
                         </div>
-                    </div>
+                    
                 }
             </div>
         }
@@ -201,6 +302,17 @@ else
     private bool isEditingProfile;
     private bool isLoading = true;
     private bool isBusy; //deaktiverer en knap hvis en anden handling er i gang:)
+    private int? editingPostId;
+    private string editTitle = "";
+    private string editContent = "";
+    private byte[]? editImage;
+    private int? deletePostId;
+    private int? editingRecipeId;
+    private int? deleteRecipeId;
+    private string editRecipeTitle = "";
+    private string editRecipeContent = "";
+    private RecipeModel.DifficultyLevel editRecipeDifficulty;
+    private byte[]? editRecipeImage;
     private bool imageError;
     private bool showRecipes;
     private bool showFollowList;
@@ -458,5 +570,199 @@ else
         else if (video[0] == 26 && video[1] == 69 && video[2] == 223 && video[3] == 163) format = "webm";
         else return "";
         return $"data:video/{format};base64,{Convert.ToBase64String(video)}";
+    }
+
+    private async Task DeletePostAsync(Post post)
+    {
+        if (!isOwnProfile || isBusy || deletePostId != post.PostID) return;
+
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await PostRepository.DeletePostAsync(post);
+            posts.Remove(post);
+            deletePostId = null;
+        }
+        catch (Exception)
+        {
+            errorMessage = "Opslaget kunne ikke slettes.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private void OpenEditPost(Post post)
+    {
+        if (!isOwnProfile || isBusy) return;
+        deletePostId = null;
+        editingPostId = post.PostID;
+        editTitle = post.Title;
+        editContent = post.Content;
+        editImage = post.Image;
+        imageError = false;
+        errorMessage = null;
+    }
+
+    private void CloseEditPost()
+    {
+        editingPostId = null;
+        editImage = null;
+        imageError = false;
+    }
+
+    private async Task HandlePostImageSelected(InputFileChangeEventArgs e)
+    {
+        if (isBusy || editingPostId == null) return;
+        isBusy = true;
+        imageError = false;
+        errorMessage = null;
+        try
+        {
+            using var stream = e.File.OpenReadStream(10 * 1024 * 1024);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var image = memory.ToArray();
+            if (GetImageSource(image) == "")
+                throw new InvalidOperationException("Ugyldigt billede.");
+            editImage = image;
+        }
+        catch (Exception)
+        {
+            imageError = true;
+            errorMessage = "Vælg et JPG-, PNG-, GIF- eller WebP-billede på maks. 10 MB.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private async Task SavePostEditAsync(Post post)
+    {
+        if (!isOwnProfile || isBusy || imageError || editingPostId != post.PostID) return;
+        if (string.IsNullOrWhiteSpace(editTitle) || string.IsNullOrWhiteSpace(editContent))
+        {
+            errorMessage = "Titel og indhold skal udfyldes.";
+            return;
+        }
+
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await PostRepository.UpdatePostAsync(new Post
+            {
+                PostID = post.PostID,
+                Title = editTitle,
+                Content = editContent,
+                Image = editImage
+            });
+
+            var updated = await PostRepository.GetPostByIdAsync(post.PostID);
+            var index = posts.FindIndex(p => p.PostID == post.PostID);
+            if (index >= 0 && updated != null) posts[index] = updated;
+            CloseEditPost();
+        }
+        catch (Exception)
+        {
+            errorMessage = "Opslaget kunne ikke gemmes.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private void OpenEditRecipe(RecipeModel recipe)
+    {
+        if (!isOwnProfile || isBusy) return;
+        deleteRecipeId = null;
+        editingRecipeId = recipe.RecipeID;
+        editRecipeTitle = recipe.Title;
+        editRecipeContent = recipe.Content;
+        editRecipeDifficulty = recipe.Difficulty;
+        editRecipeImage = recipe.Image;
+        imageError = false;
+        errorMessage = null;
+    }
+
+    private void CloseEditRecipe()
+    {
+        editingRecipeId = null;
+        editRecipeImage = null;
+        imageError = false;
+    }
+
+    private async Task HandleRecipeImageSelected(InputFileChangeEventArgs e)
+    {
+        if (isBusy || editingRecipeId == null) return;
+        isBusy = true;
+        imageError = false;
+        errorMessage = null;
+        try
+        {
+            using var stream = e.File.OpenReadStream(10 * 1024 * 1024);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var image = memory.ToArray();
+            if (GetImageSource(image) == "")
+                throw new InvalidOperationException("Ugyldigt billede.");
+            editRecipeImage = image;
+        }
+        catch (Exception)
+        {
+            imageError = true;
+            errorMessage = "Vælg et JPG-, PNG-, GIF- eller WebP-billede på maks. 10 MB.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private async Task SaveRecipeEditAsync(RecipeModel recipe)
+    {
+        if (!isOwnProfile || isBusy || imageError || editingRecipeId != recipe.RecipeID) return;
+        if (string.IsNullOrWhiteSpace(editRecipeTitle) || string.IsNullOrWhiteSpace(editRecipeContent))
+        {
+            errorMessage = "Titel og beskrivelse skal udfyldes.";
+            return;
+        }
+
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await RecipeRepository.UpdateRecipeAsync(new RecipeModel
+            {
+                RecipeID = recipe.RecipeID,
+                Title = editRecipeTitle,
+                Content = editRecipeContent,
+                Difficulty = editRecipeDifficulty,
+                Image = editRecipeImage
+            });
+
+            recipes = (await RecipeRepository.GetRecipesByUserIdAsync(recipe.ApplicationUserID))
+                .OrderByDescending(r => r.CreatedAt).ToList();
+            CloseEditRecipe();
+        }
+        catch (Exception)
+        {
+            errorMessage = "Opskriften kunne ikke gemmes.";
+        }
+        finally { isBusy = false; }
+    }
+
+    private async Task DeleteRecipeAsync(RecipeModel recipe)
+    {
+        if (!isOwnProfile || isBusy || deleteRecipeId != recipe.RecipeID) return;
+
+        isBusy = true;
+        errorMessage = null;
+        try
+        {
+            await RecipeRepository.DeleteRecipeAsync(recipe.RecipeID);
+            recipes.Remove(recipe);
+            deleteRecipeId = null;
+        }
+        catch (Exception)
+        {
+            errorMessage = "Opskriften kunne ikke slettes.";
+        }
+        finally { isBusy = false; }
     }
 }

@@ -29,7 +29,7 @@
         {
             @foreach (var u in SearchResults)
             {
-                <div class="mb-2"><a href="messages/@u.Id">@u.UserName</a></div>
+                <div class="mb-2"><a href="messages/@u.Id">@ShowName(u)</a></div>
             }
         }
         else if (partners.Count == 0)
@@ -40,7 +40,7 @@
         {
             @foreach (var p in partners)
             {
-                <div class="mb-2"><a href="messages/@p.Id">@p.UserName</a></div>
+                <div class="mb-2"><a href="messages/@p.Id">@ShowName(p)</a></div>
             }
         }
     </div>
@@ -54,7 +54,7 @@
         }
         else
         {
-            <h5>@otherUser.UserName</h5>
+            <h5>@ShowName(otherUser)</h5>
             <hr />
 
             <div class="flex-grow-1" style="overflow-y: auto; max-height: 400px;">
@@ -91,9 +91,12 @@
     private string search = "";
     private string newMessage = "";
 
+    private static string ShowName(ApplicationUser u)
+    => string.IsNullOrWhiteSpace(u.DisplayName) ? (u.UserName ?? "") : u.DisplayName;
+
     private IEnumerable<ApplicationUser> SearchResults =>
         allUsers.Where(u => u.Id != currentUserId
-            && (u.UserName ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
+            && ShowName(u).Contains(search, StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
     {

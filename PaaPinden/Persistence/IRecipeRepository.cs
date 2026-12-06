@@ -11,5 +11,7 @@ namespace PaaPinden.Persistence
         public Task UpdateRecipeAsync(Recipe recipe);
         public Task DeleteRecipeAsync(int id);
         public Task<List<Recipe>> SearchRecipesAsync(string searchTerm);
+        public Task ToggleLikeAsync(int recipeId);
+        public Task AddCommentAsync(int recipeId, string content);
     }
 }
