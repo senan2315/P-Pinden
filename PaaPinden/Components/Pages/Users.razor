@@ -10,7 +10,7 @@
     @foreach (var u in Filtered)
     {
         <li class="list-group-item">
-            <a href="profile/@u.Id">@u.UserName</a>
+            <a href="profile/@u.Id">@ShowName(u)</a>
         </li>
     }
 </ul>
@@ -19,9 +19,12 @@
     private List<ApplicationUser> users = new();
     private string search = "";
 
+    private static string ShowName(ApplicationUser u)
+    => string.IsNullOrWhiteSpace(u.DisplayName) ? (u.UserName ?? "") : u.DisplayName;
+
     private IEnumerable<ApplicationUser> Filtered =>
         users.Where(u => string.IsNullOrWhiteSpace(search)
-            || (u.UserName ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
+            || ShowName(u).Contains(search, StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
         => users = await ProfileRepository.GetAllProfilesAsync();

@@ -11,3 +11,36 @@
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
 }
+
+.recipe-image {
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #5d4636;
+    font-size: 18px;
+    font-weight: 600;
+    overflow: hidden;
+}
+
+    .recipe-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+.yarn-cream {
+    background: linear-gradient(135deg, #e8d9c5, #c5a98c);
+}
+
+.yarn-pink {
+    background: linear-gradient(135deg, #f2d6dc, #dba8b5);
+}
+
+.yarn-green {
+    background: linear-gradient(135deg, #d9e8d2, #a8c5a0);
+}
+
+.yarn-blue {
+    background: linear-gradient(135deg, #d9e7ef, #a2bfce);
+}

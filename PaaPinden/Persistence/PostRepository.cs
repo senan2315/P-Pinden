@@ -108,7 +108,7 @@ namespace PaaPinden.Persistence
             await context.SaveChangesAsync();
         }
 
-        public async Task ToggleLikeAsync(int postId)
+        public async Task ToggleLikeAsync(int postId) 
         {
             var userId = await GetCurrentUserIdAsync();
             await using var context = await _contextFactory.CreateDbContextAsync();
