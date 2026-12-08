@@ -6,6 +6,7 @@ using PaaPinden.Components.Account;
 using PaaPinden.Data;
 using PaaPinden.Hubs;
 using PaaPinden.Persistence;
+using PaaPinden.Services;
 
 namespace PaaPinden
 {
@@ -57,6 +58,14 @@ namespace PaaPinden
                 .AddDefaultTokenProviders();
 
             builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
+
+            //Garn API
+            builder.Services.AddHttpClient("Ravelry", client =>
+            {
+                client.BaseAddress = new Uri("https://api.ravelry.com/");
+            });
+
+            builder.Services.AddScoped<IYarnService, YarnService>();
 
             var app = builder.Build();
 
