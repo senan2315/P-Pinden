@@ -9,7 +9,7 @@ namespace PaaPinden.Models
         public string ApplicationUserID { get; set; } = null!; //FK (Who made it)
         public ApplicationUser ApplicationUser { get; set; } = null!;
 
-        public List<Yarn> Yarns { get; set; } = new();
+        public List<RavelryYarn> Yarns { get; set; } = new();
 
         public List<Comment> Comments { get; set; } = new(); //FK (Which comments are on this recipe)
         public List<Like> Likes { get; set; } = new();

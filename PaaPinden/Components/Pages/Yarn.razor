@@ -1,93 +1,150 @@
 ﻿@page "/yarn"
+@using PaaPinden.Services
+@inject IYarnService YarnService
 
-<PageTitle>Garn</PageTitle>
+<PageTitle>Garn | På Pinden</PageTitle>
 
 <div class="container mt-4">
 
     <h2>Garnoversigt</h2>
 
     <p class="text-muted">
-        Lær om forskellige garntyper og find det rette garn til dit strikkeprojekt.
+        Find det rette garn til dit næste strikkeprojekt.
     </p>
 
-    <input class="form-control mb-4" type="text" placeholder="Søg efter garn.." />
+    <form method="get" action="/yarn" class="d-flex gap-2 mb-4">
 
-    <div class="row">
-        <div class="col-12 mb-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h4>Merinould</h4>
-                    <p>
-                        Merinould er blødt og varmt garn, som egner sig godt til trøjer, huer og tørklæder.
-                    </p>
+        <input class="form-control"
+               type="text"
+               name="search"
+               value="@Search"
+               placeholder="Søg efter garn..." />
 
-                    <p><strong>Materiale:</strong> Uld</p>
-                    <p><strong>Tykkelse:</strong> 3mm</p>
-                    <p><strong>Egenskaber:</strong> Blødt og varmt</p>
+        <button type="submit" class="btn btn-primary">
+            Søg
+        </button>
+
+        <a href="/yarn" class="btn btn-secondary">
+            Nulstil
+        </a>
+
+    </form>
+
+    @if (ErrorMessage != null)
+    {
+        <div class="alert alert-danger">
+            @ErrorMessage
+        </div>
+    }
+    else if (Yarns.Count == 0)
+    {
+        <p>Der blev ikke fundet noget garn.</p>
+    }
+    else
+    {
+        <div class="row">
+
+            @foreach (var yarn in Yarns)
+            {
+                <div class="col-md-4 mb-4">
+
+                    <div class="card h-100">
+
+                        @if (!string.IsNullOrWhiteSpace(yarn.FirstPhoto?.ImageUrl))
+                        {
+                            <img src="@yarn.FirstPhoto.ImageUrl"
+                                 alt="@yarn.Name"
+                                 class="card-img-top"
+                                 style="height: 220px; object-fit: contain;" />
+                        }
+
+                        <div class="card-body">
+
+                            <h4>@yarn.Name</h4>
+
+                            <p class="text-muted">
+                                @yarn.CompanyName
+                            </p>
+
+                            <p>
+                                <strong>Garntype:</strong>
+                                @(yarn.YarnWeight?.Name ?? "Ikke angivet")
+                            </p>
+
+                            <p>
+                                <strong>Vægt:</strong>
+                                @yarn.Grams g
+                            </p>
+
+                            <p>
+                                <strong>Løbelængde:</strong>
+                                @if (yarn.Yardage.HasValue)
+                                {
+                                    @($"{yarn.Yardage.Value * 0.9144:F0} m")
+                                }
+                                else
+                                {
+                                    <span>Ikke angivet</span>
+                                }
+                            </p>
+
+                            <p>
+                                <strong>Bedømmelse:</strong>
+                                @yarn.RatingAverage / 5
+                            </p>
+
+                            <p>
+                                <strong>Maskinvask:</strong>
+                                @(yarn.MachineWashable == true ? "Ja" :
+                                  yarn.MachineWashable == false ? "Nej" :
+                                  "Ikke angivet")
+                            </p>
+
+                            @if (!string.IsNullOrWhiteSpace(yarn.FirstPhoto?.CopyrightHolder))
+                            {
+                                <small class="text-muted">
+                                    Foto: @yarn.FirstPhoto.CopyrightHolder
+                                </small>
+                            }
+
+                        </div>
+
+                    </div>
 
                 </div>
-            </div>
+            }
+
         </div>
+    }
 
-        <div class="col-12 mb-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h4>Bomuld</h4>
-
-                    <p>
-                        Bomuld er et slidstærkt garn, der ofte bruges til karklude, sommertøj og lette projekter.
-                    </p>
-
-                    <p><strong>Materiale:</strong> Bomuld</p>
-                    <p><strong>Tykkelse:</strong> 4mm</p>
-                    <p><strong>Egenskaber:</strong> Åndbart og slidstærkt</p>
-
-                </div>
-            </div>
-        </div>
-
-        <div class="col-12 mb-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h4>Alpaka</h4>
-
-                    <p>
-                        Alpaka er et let og varmt garn, der egner sig godt til bløde tørklæder og vintertøj.
-                    </p>
-
-                    <p><strong>Materiale:</strong> Alpaka</p>
-                    <p><strong>Tykkelse:</strong> Worsted</p>
-                    <p><strong>Egenskaber:</strong> Blødt og isolerende</p>
-
-                </div>
-            </div>
-        </div>
-
-        <div class="col-12 mb-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h4>Akrylgarn</h4>
-
-                    <p>
-                        Akryl er et syntetisk garn, som ofte er prisvenligt og nemt at vedligeholde.
-                    </p>
-
-                    <p><strong>Materiale:</strong> Akryl</p>
-                    <p><strong>Tykkelse:</strong> DK</p>
-                    <p><strong>Egenskaber:</strong> Let og nemt at vaske</p>
-
-                </div>
-            </div>
-        </div>
-
-    </div>
+    <p class="text-muted">
+        Garndata leveret af
+        <a href="https://www.ravelry.com/">Ravelry</a>.
+    </p>
 
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "search")]
+    public string? Search { get; set; }
 
+    private List<RavelryYarn> Yarns = new();
+    private string? ErrorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            ErrorMessage = null;
+            Yarns = await YarnService.GetYarnsAsync(Search);
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Kunne ikke hente garn fra Ravelry.";
+        }
+        catch (InvalidOperationException)
+        {
+            ErrorMessage = "Ravelry API er ikke konfigureret korrekt.";
+        }
+    }
 }
-
-
-
-

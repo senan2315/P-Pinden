@@ -11,7 +11,7 @@ namespace PaaPinden.Data
         public DbSet<Comment> Comment { get; set; }
         public DbSet<Message> Message { get; set; }
         public DbSet<Recipe> Recipe { get; set; }
-        public DbSet<Yarn> Yarn { get; set; }
+        public DbSet<RavelryYarn> Yarn { get; set; }
         public DbSet<Like> Like { get; set; }
         public DbSet<Follow> Follow { get; set; }
 
